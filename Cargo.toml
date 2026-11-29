@@ -261,7 +261,7 @@ js-sys = { version = "0.3", default-features = false }
 # lockfiles do not pull this crate in at runtime. The tests load the
 # bundled schema from disk and use this validator only to confirm
 # parse_expectations and the bundled schema agree on accept/reject.
-jsonschema = { version = "0.61", default-features = false }
+jsonschema = { version = "0.63", default-features = false }
 # The CodSpeed compatibility layer under criterion's name: `cargo bench`
 # runs plain criterion, `cargo codspeed` builds the same benches for CodSpeed.
 criterion = { package = "codspeed-criterion-compat", version = "6.1.0" }
