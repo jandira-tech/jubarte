@@ -16,7 +16,14 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CASE = ROOT / "docs/maintainers/numbering-ledger/case.json"
-OPERATIONS = ["read", "compare", "accept", "reject", "render"]
+SOURCES = {
+    "read": "crates/jubarte-opc/src/numbering.rs",
+    "compare": "crates/jubarte-redlines/src/document_comparer/mod.rs",
+    "accept": "crates/jubarte-doc/src/changes.rs",
+    "reject": "crates/jubarte-doc/src/changes.rs",
+    "render": "crates/jubarte-render/src/convert/lists.rs",
+}
+INSERTED_FORMATS = (("Numbered 1", "decimal"), ("List item 1", "bullet"))
 CLAUSE = {
     "standard": "ECMA-376-1:2016",
     "number": "17.9.18",
@@ -26,19 +33,17 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
 def validate(case):
+    fields = {"clause", "original", "revised", "word_rejected_pdf", "read_lines", "reject_lines", "render_lines"}
+    if set(case) != fields:
+        raise ValueError("unknown or missing manifest fields")
     if case["clause"] != CLAUSE:
         raise ValueError("unknown clause, title or edition")
-    if [row["operation"] for row in case["rows"]] != OPERATIONS:
-        raise ValueError("missing, repeated or out-of-order operations")
-    for row in case["rows"]:
-        if not row["claim"].strip() or not (ROOT / row["source"]).is_file():
-            raise ValueError(f"missing claim or source for {row['operation']}")
-        if row["status"] not in {"supported", "partial"}:
-            raise ValueError(f"unsupported status for {row['operation']}")
-        if row["status"] == "partial" and not row.get("limitation", "").strip():
-            raise ValueError("partial claim needs a limitation")
-    if case["rows"][-1]["status"] != "partial":
-        raise ValueError("this PDF check only establishes partial rendering coverage")
+    for key in ("original", "revised", "word_rejected_pdf"):
+        if set(case[key]) != {"path", "sha256"}:
+            raise ValueError(f"unknown or missing manifest fields for {key}")
+    for op, source in SOURCES.items():
+        if not (ROOT / source).is_file():
+            raise ValueError(f"missing implementation source for {op}")
     for key, size in (("read_lines", 3), ("reject_lines", 2), ("render_lines", 2)):
         lines = case[key]
         if len(lines) != size or len(set(lines)) != size or not all(line.strip() for line in lines):
@@ -70,7 +75,7 @@ def check_insertions(redline):
     with zipfile.ZipFile(redline) as package:
         document = ET.fromstring(package.read("word/document.xml"))
         numbering = ET.fromstring(package.read("word/numbering.xml"))
-    for text, fmt in (("Numbered 1", "decimal"), ("List item 1", "bullet")):
+    for text, fmt in INSERTED_FORMATS:
         matches = [
             para
             for para in document.iter(W + "p")
@@ -98,6 +103,10 @@ def check_insertions(redline):
             raise ValueError(f"{text!r} does not resolve to {fmt}")
 
 
+def labels(lines):
+    return ", ".join(f"`{line}`" for line in lines)
+
+
 def replay(case, binary, corpus, word, work):
     validate(case)
     original = verified(corpus, case["original"])
@@ -105,8 +114,14 @@ def replay(case, binary, corpus, word, work):
     oracle = verified(word, case["word_rejected_pdf"])
     redline = work / "redline.docx"
     require_lines(run(binary, "read", revised, "-q"), case["read_lines"])
+    observations = {"read": f"Revised agent view contains {labels(case['read_lines'])}, once each in order."}
     run(binary, "compare", original, revised, "--datetime", "2026-01-01T00:00:00Z", "-o", redline, "-q")
     check_insertions(redline)
+    observations["compare"] = (
+        "Inserted paragraphs resolve at level zero: "
+        + ", ".join(f"`{text}` to `{fmt}`" for text, fmt in INSERTED_FORMATS)
+        + "."
+    )
     for action, expect, absent in (("accept", "read_lines", "reject_lines"), ("reject", "reject_lines", "read_lines")):
         output = work / f"{action}.docx"
         run(binary, action, redline, "-o", output, "-q")
@@ -117,13 +132,28 @@ def replay(case, binary, corpus, word, work):
         lines = {" ".join(line.split()) for line in view.splitlines()}
         if lines.intersection(case[absent]):
             raise ValueError(f"{action} retained discarded numbered text")
+        observations[action] = (
+            f"Resolved view contains {labels(case[expect])}, once each in order, "
+            f"and excludes {labels(case[absent])}. The changes listing is empty."
+        )
     pdf = work / "rejected.pdf"
     run(binary, "convert", work / "reject.docx", "--revisions", "word", "-o", pdf, "-q")
-    for sample in (oracle, pdf):
-        require_lines(run("pdftotext", "-layout", sample, "-"), case["render_lines"])
+    word_text = run("pdftotext", "-layout", oracle, "-")
+    candidate_text = run("pdftotext", "-layout", pdf, "-")
+    for text in (word_text, candidate_text):
+        require_lines(text, case["render_lines"])
+    standalone = [sum(line.strip() == "1." for line in text.splitlines()) for text in (word_text, candidate_text)]
+    observations["render"] = (
+        f"Word and candidate reject PDFs contain {labels(case['render_lines'])}, once each in order. "
+        f"Standalone `1.` lines: Word {standalone[0]}, candidate {standalone[1]}. "
+        "This check covers selected text lines only."
+    )
+    return observations
 
 
-def report(case, binary_digest):
+def report(case, observations, binary_digest):
+    if list(observations) != list(SOURCES):
+        raise ValueError("incomplete operation evidence")
     title = case["clause"]
     lines = [
         f"# {title['standard']} §{title['number']} — {title['title']}",
@@ -131,10 +161,9 @@ def report(case, binary_digest):
         "| Operation | Evidence | Bounded claim |",
         "|---|---|---|",
     ]
-    for row in case["rows"]:
-        lines.append(f"| {row['operation']} | {row['status']} | {row['claim']} |")
-        if row.get("limitation"):
-            lines[-1] = lines[-1][:-1] + row["limitation"] + " |"
+    for op, observation in observations.items():
+        status = "partial" if op == "render" else "supported"
+        lines.append(f"| {op} | {status} · `{SOURCES[op]}` | {observation} |")
     lines.extend(["", f"Executable SHA-256: `{binary_digest}`.", ""])
     lines.extend(f"- {key}: `{case[key]['sha256']}`" for key in ("original", "revised", "word_rejected_pdf"))
     return "\n".join(lines)
@@ -150,8 +179,8 @@ def main():
     scratch = ROOT / ".scratch"
     scratch.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
-        replay(case, args.binary.resolve(), args.corpus, args.word_corpus, Path(directory))
-    print(report(case, hashlib.sha256(args.binary.read_bytes()).hexdigest()))
+        observations = replay(case, args.binary.resolve(), args.corpus, args.word_corpus, Path(directory))
+    print(report(case, observations, hashlib.sha256(args.binary.read_bytes()).hexdigest()))
 
 
 if __name__ == "__main__":
