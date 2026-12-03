@@ -4,8 +4,10 @@
 """Measure four native CLI operations on one real document pair (Linux or macOS)."""
 
 import argparse
+from contextlib import suppress
 import hashlib
 import json
+import lzma
 import math
 import os
 from pathlib import Path
@@ -18,6 +20,7 @@ import sys
 import time
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 
 
 def identity(path):
@@ -35,19 +38,43 @@ def identity(path):
 
 
 def check_docx(path):
+    types_ns = "{http://schemas.openxmlformats.org/package/2006/content-types}"
+    rels_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
+    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
+    strict_office = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
+    main_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
     with zipfile.ZipFile(path) as package:
-        package.getinfo("[Content_Types].xml")
+        types = ET.fromstring(package.read("[Content_Types].xml"))
+        if types.tag != types_ns + "Types":
+            raise ValueError("missing OPC content-types root")
+        overrides = {
+            entry.attrib["PartName"]: entry.attrib["ContentType"] for entry in types.iterfind(types_ns + "Override")
+        }
+        defaults = {
+            entry.attrib["Extension"].lower(): entry.attrib["ContentType"]
+            for entry in types.iterfind(types_ns + "Default")
+        }
         relationships = ET.fromstring(package.read("_rels/.rels"))
-        for rel in relationships:
-            if rel.get("Type", "").endswith("/officeDocument") and rel.get("TargetMode", "Internal") == "Internal":
+        if relationships.tag != rels_ns + "Relationships":
+            raise ValueError("missing OPC relationships root")
+        for rel in relationships.iterfind(rels_ns + "Relationship"):
+            if rel.get("Type") in (office, strict_office) and rel.get("TargetMode", "Internal") == "Internal":
                 name = posixpath.normpath(rel.attrib["Target"]).lstrip("/")
+                extension = Path(name).suffix[1:].lower()
+                if overrides.get("/" + name, defaults.get(extension)) != main_type:
+                    raise ValueError("incorrect main document content type")
                 with package.open(name) as part:
-                    _, root = next(ET.iterparse(part, events=("start",)))
-                if root.tag in (
-                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}document",
-                    "{http://purl.oclc.org/ooxml/wordprocessingml/main}document",
-                ):
-                    return
+                    events = ET.iterparse(part, events=("start", "end"))
+                    _, root = next(events)
+                    if root.tag not in (
+                        "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}document",
+                        "{http://purl.oclc.org/ooxml/wordprocessingml/main}document",
+                    ):
+                        raise ValueError("incorrect Word main document root")
+                    for event, element in events:
+                        if event == "end":
+                            element.clear()
+                return
         raise ValueError("missing Word main document")
 
 
@@ -87,12 +114,14 @@ def measure(operation, argv, output, timeout):
                 left = deadline - time.monotonic()
                 if left <= 0:
                     timed_out = True
-                    os.killpg(process.pid, signal.SIGKILL)
+                    with suppress(ProcessLookupError):
+                        os.killpg(process.pid, signal.SIGKILL)
                     _, status, usage = os.wait4(process.pid, 0)
                     break
                 time.sleep(min(0.001, left))
         except BaseException:
-            os.killpg(process.pid, signal.SIGKILL)
+            with suppress(ProcessLookupError):
+                os.killpg(process.pid, signal.SIGKILL)
             process.wait()
             raise
 
@@ -116,7 +145,17 @@ def measure(operation, argv, output, timeout):
             else:
                 check_docx(output)
             row.update(status="ok", output_sha256=identity(output)["sha256"])
-        except (OSError, KeyError, ValueError, zipfile.BadZipFile, ET.ParseError, RuntimeError) as error:
+        except (
+            OSError,
+            KeyError,
+            ValueError,
+            EOFError,
+            zipfile.BadZipFile,
+            ET.ParseError,
+            RuntimeError,
+            zlib.error,
+            lzma.LZMAError,
+        ) as error:
             row.update(status="invalid_output", error=str(error))
     return row
 

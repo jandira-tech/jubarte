@@ -10,6 +10,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import struct
+import zipfile
 
 SCRIPT = Path(__file__).with_name("profile_document.py")
 WORKER = """#!/usr/bin/env python3
@@ -46,7 +48,28 @@ class ProfileDocument(unittest.TestCase):
         for name in ("before.docx", "after.docx"):
             (root / name).write_text(name)
         repo = SCRIPT.resolve().parents[1]
-        shutil.copyfile(repo / "examples/adoption/08-accept-reject/original.docx", root / "valid.docx")
+        original = repo / "examples/adoption/08-accept-reject/original.docx"
+        docx = root / "valid.docx"
+        shutil.copyfile(original, docx)
+        if mode in ("empty_types", "wrong_type", "truncated_xml", "deflate_error"):
+            with zipfile.ZipFile(original) as source, zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as dest:
+                for name in source.namelist():
+                    data = source.read(name)
+                    if name == "[Content_Types].xml" and mode == "empty_types":
+                        data = b""
+                    if name == "[Content_Types].xml" and mode == "wrong_type":
+                        data = data.replace(b"wordprocessingml.document.main+xml", b"unrelated.main+xml")
+                    if name == "word/document.xml" and mode == "truncated_xml":
+                        data = data[: data.rindex(b"</w:document>")] + b" " * 20000
+                    dest.writestr(name, data)
+            if mode == "deflate_error":
+                with zipfile.ZipFile(docx) as archive:
+                    offset = archive.getinfo("word/document.xml").header_offset
+                with docx.open("r+b") as stream:
+                    stream.seek(offset + 26)
+                    name_length, extra_length = struct.unpack("<HH", stream.read(4))
+                    stream.seek(name_length + extra_length, 1)
+                    stream.write(b"\x07")  # Deflate block type 3 is reserved.
         shutil.copyfile(repo / "examples/cli/visualize/out/edited/clean.pdf", root / "valid.pdf")
         run = root / "run"
         cmd = [
@@ -104,3 +127,16 @@ class ProfileDocument(unittest.TestCase):
         code, report, _ = self.profile("junk")
         self.assertEqual(code, 1)
         self.assertEqual([r["status"] for r in report["operations"]], ["ok", "invalid_output", "ok", "invalid_output"])
+
+    def test_unreadable_or_misdeclared_word_parts_fail_compare(self):
+        for mode in ("empty_types", "wrong_type", "truncated_xml", "deflate_error"):
+            with self.subTest(mode=mode):
+                code, report, _ = self.profile(mode)
+                self.assertEqual(code, 1)
+                self.assertEqual(
+                    [r["status"] for r in report["operations"]], ["invalid_output", "blocked", "blocked", "blocked"]
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
