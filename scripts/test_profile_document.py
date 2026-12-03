@@ -1,0 +1,90 @@
+# SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise the operation profiler through its CLI with independently observed workers."""
+
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPT = Path(__file__).with_name("profile_document.py")
+WORKER = """#!/usr/bin/env python3
+import os, resource, sys, time
+from pathlib import Path
+op = sys.argv[1]
+mode = Path(__file__).with_name("mode").read_text()
+if mode == "fail" and op == "compare":
+    sys.exit(23)
+if mode == "hang" and op == "accept":
+    time.sleep(60)
+if mode == "empty" and op == "reject":
+    sys.exit(0)
+buf = bytearray(10 * 1024 * 1024)
+rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+Path(sys.argv[sys.argv.index("-o") + 1]).write_text(str(rss))
+"""
+
+
+class ProfileDocument(unittest.TestCase):
+    def profile(self, mode, timeout=5):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        binary = root / "fake cli"
+        binary.write_text(WORKER)
+        binary.chmod(0o755)
+        (root / "mode").write_text(mode)
+        for name in ("before.docx", "after.docx"):
+            (root / name).write_text(name)
+        run = root / "run"
+        cmd = [
+            sys.executable,
+            str(SCRIPT),
+            "--binary",
+            str(binary),
+            "--run-dir",
+            str(run),
+            "--timeout",
+            str(timeout),
+            str(root / "before.docx"),
+            str(root / "after.docx"),
+        ]
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        self.assertTrue((run / "report.json").exists(), p.stderr)
+        return p.returncode, json.loads((run / "report.json").read_text()), run
+
+    def test_records_fresh_child_peak_and_identities(self):
+        code, report, run = self.profile("ok")
+        self.assertEqual(code, 0)
+        self.assertEqual(report["binary"]["sha256"], hashlib.sha256(WORKER.encode()).hexdigest())
+        self.assertEqual(report["original"]["sha256"], hashlib.sha256(b"before.docx").hexdigest())
+        rows = report["operations"]
+        self.assertEqual([r["operation"] for r in rows], ["compare", "accept", "reject", "render"])
+        self.assertIn("word", rows[-1]["argv"])
+        for row in rows:
+            observed = int(Path(row["output"]).read_text()) * (1 if sys.platform == "darwin" else 1024)
+            self.assertGreaterEqual(row["peak_rss_bytes"], observed)
+            self.assertLess(row["peak_rss_bytes"], observed + 8 * 1024 * 1024)
+            self.assertGreater(row["elapsed_s"], 0)
+            self.assertEqual(row["status"], "ok")
+        self.assertTrue(run.is_dir())
+
+    def test_failure_retains_blocked_operations(self):
+        code, report, _ = self.profile("fail")
+        self.assertEqual(code, 1)
+        rows = report["operations"]
+        self.assertEqual([r["status"] for r in rows], ["failed"] + ["blocked"] * 3)
+        self.assertEqual(rows[0]["exit_code"], 23)
+
+    def test_timeout_preserves_siblings(self):
+        code, report, _ = self.profile("hang", 0.5)
+        self.assertEqual(code, 1)
+        self.assertEqual([r["status"] for r in report["operations"]], ["ok", "timeout", "ok", "ok"])
+
+    def test_missing_artifact_fails(self):
+        code, report, _ = self.profile("empty")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["operations"][2]["status"], "missing_output")

@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
+# SPDX-License-Identifier: Apache-2.0
+"""Measure four native CLI operations on one real document pair (Linux or macOS)."""
+
+import argparse
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import platform
+import signal
+import subprocess
+import sys
+import time
+
+
+def identity(path):
+    """Record unreadable inputs as well so the failed attempt stays in the report."""
+    result = {"path": str(path)}
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for block in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(block)
+        result["sha256"] = digest.hexdigest()
+    except OSError as error:
+        result["error"] = str(error)
+    return result
+
+
+def measure(operation, argv, output, timeout):
+    log = output.with_suffix(".log")
+    row = {"operation": operation, "argv": argv, "output": str(output), "log": str(log)}
+    with log.open("wb") as stream:
+        start = time.monotonic()
+        try:
+            process = subprocess.Popen(
+                argv, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True
+            )
+        except OSError as error:
+            return dict(row, status="spawn_error", error=str(error))
+
+        deadline = start + timeout
+        timed_out = False
+        try:
+            while True:
+                pid, status, usage = os.wait4(process.pid, os.WNOHANG)
+                if pid:
+                    break
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    timed_out = True
+                    os.killpg(process.pid, signal.SIGKILL)
+                    _, status, usage = os.wait4(process.pid, 0)
+                    break
+                time.sleep(min(0.001, left))
+        except BaseException:
+            os.killpg(process.pid, signal.SIGKILL)
+            process.wait()
+            raise
+
+        process.returncode = os.waitstatus_to_exitcode(status)
+        row.update(
+            elapsed_s=time.monotonic() - start,
+            exit_code=process.returncode,
+            peak_rss_bytes=usage.ru_maxrss * (1 if sys.platform == "darwin" else 1024),
+        )
+
+    if timed_out:
+        row["status"] = "timeout"
+    elif process.returncode:
+        row["status"] = "failed"
+    elif not output.is_file() or output.stat().st_size == 0:
+        row["status"] = "missing_output"
+    else:
+        row.update(status="ok", output_sha256=identity(output)["sha256"])
+    return row
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("original", type=Path)
+    parser.add_argument("modified", type=Path)
+    parser.add_argument("--binary", required=True, type=Path)
+    parser.add_argument("--run-dir", required=True, type=Path, help="new directory for this sample")
+    parser.add_argument("--timeout", type=float, default=120, help="seconds per operation")
+    args = parser.parse_args()
+    if sys.platform not in ("linux", "darwin"):
+        parser.error("per-process RSS measurement requires Linux or macOS")
+    if not math.isfinite(args.timeout) or args.timeout <= 0:
+        parser.error("--timeout must be finite and positive")
+    run = args.run_dir.resolve()
+    try:
+        run.mkdir(parents=True, exist_ok=False)
+    except OSError as error:
+        parser.error(str(error))
+
+    binary = args.binary.resolve()
+    original = args.original.resolve()
+    modified = args.modified.resolve()
+    redline = run / "compare.docx"
+    report = {
+        "platform": platform.platform(),
+        "cwd": os.getcwd(),
+        "timeout_s": args.timeout,
+        "font_environment": {key: os.getenv(key) for key in ("JUBARTE_FONT_DIR", "JUBARTE_SYSTEM_FONTS")},
+        "binary": identity(binary),
+        "original": identity(original),
+        "modified": identity(modified),
+        "operations": [],
+    }
+    for operation, arguments, output in (
+        ("compare", ["compare", str(original), str(modified), "--datetime", "1970-01-01T00:00:00Z"], redline),
+        ("accept", ["accept", str(redline)], run / "accept.docx"),
+        ("reject", ["reject", str(redline)], run / "reject.docx"),
+        ("render", ["convert", str(redline), "--revisions", "word"], run / "render.pdf"),
+    ):
+        argv = [str(binary), *arguments, "-o", str(output)]
+        rows = report["operations"]
+        if rows and rows[0]["status"] != "ok":
+            rows.append({"operation": operation, "status": "blocked", "dependency": "compare"})
+        else:
+            rows.append(measure(operation, argv, output, args.timeout))
+
+    (run / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return int(any(row["status"] != "ok" for row in report["operations"]))
+
+
+if __name__ == "__main__":
+    sys.exit(main())
