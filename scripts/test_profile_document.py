@@ -5,6 +5,7 @@
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -12,7 +13,7 @@ import unittest
 
 SCRIPT = Path(__file__).with_name("profile_document.py")
 WORKER = """#!/usr/bin/env python3
-import os, resource, sys, time
+import resource, shutil, sys, time
 from pathlib import Path
 op = sys.argv[1]
 mode = Path(__file__).with_name("mode").read_text()
@@ -24,7 +25,12 @@ if mode == "empty" and op == "reject":
     sys.exit(0)
 buf = bytearray(10 * 1024 * 1024)
 rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-Path(sys.argv[sys.argv.index("-o") + 1]).write_text(str(rss))
+out = Path(sys.argv[sys.argv.index("-o") + 1])
+if mode == "junk" and op in ("accept", "convert"):
+    out.write_text("truncated output")
+else:
+    shutil.copyfile(Path(__file__).with_name("valid" + out.suffix), out)
+out.with_suffix(".rss").write_text(str(rss))
 """
 
 
@@ -39,6 +45,9 @@ class ProfileDocument(unittest.TestCase):
         (root / "mode").write_text(mode)
         for name in ("before.docx", "after.docx"):
             (root / name).write_text(name)
+        repo = SCRIPT.resolve().parents[1]
+        shutil.copyfile(repo / "examples/adoption/08-accept-reject/original.docx", root / "valid.docx")
+        shutil.copyfile(repo / "examples/cli/visualize/out/edited/clean.pdf", root / "valid.pdf")
         run = root / "run"
         cmd = [
             sys.executable,
@@ -65,7 +74,9 @@ class ProfileDocument(unittest.TestCase):
         self.assertEqual([r["operation"] for r in rows], ["compare", "accept", "reject", "render"])
         self.assertIn("word", rows[-1]["argv"])
         for row in rows:
-            observed = int(Path(row["output"]).read_text()) * (1 if sys.platform == "darwin" else 1024)
+            observed = int(Path(row["output"]).with_suffix(".rss").read_text()) * (
+                1 if sys.platform == "darwin" else 1024
+            )
             self.assertGreaterEqual(row["peak_rss_bytes"], observed)
             self.assertLess(row["peak_rss_bytes"], observed + 8 * 1024 * 1024)
             self.assertGreater(row["elapsed_s"], 0)
@@ -88,3 +99,8 @@ class ProfileDocument(unittest.TestCase):
         code, report, _ = self.profile("empty")
         self.assertEqual(code, 1)
         self.assertEqual(report["operations"][2]["status"], "missing_output")
+
+    def test_junk_docx_and_pdf_fail_after_successful_exit(self):
+        code, report, _ = self.profile("junk")
+        self.assertEqual(code, 1)
+        self.assertEqual([r["status"] for r in report["operations"]], ["ok", "invalid_output", "ok", "invalid_output"])
