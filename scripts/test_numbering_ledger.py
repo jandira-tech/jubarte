@@ -15,25 +15,20 @@ class EvidenceTests(unittest.TestCase):
     def setUp(self):
         self.case = json.loads(ledger.CASE.read_text())
 
-    def test_all_operation_rows_are_required(self):
-        self.case["rows"].pop()
-        with self.assertRaisesRegex(ValueError, "operations"):
-            ledger.validate(self.case)
+    def test_missing_witness_cannot_publish_report(self):
+        observations = dict.fromkeys(ledger.SOURCES, "observation")
+        del observations["reject"]
+        with self.assertRaisesRegex(ValueError, "operation evidence"):
+            ledger.report(self.case, observations, "sha")
 
     def test_wrong_clause_is_rejected(self):
         self.case["clause"]["number"] = "17.9.999"
         with self.assertRaisesRegex(ValueError, "clause"):
             ledger.validate(self.case)
 
-    def test_verified_and_partial_rows_need_evidence(self):
-        for key in ("source", "claim"):
-            with self.subTest(key=key):
-                case = copy.deepcopy(self.case)
-                case["rows"][0][key] = ""
-                with self.assertRaises(ValueError):
-                    ledger.validate(case)
-        self.case["rows"][-1]["limitation"] = ""
-        with self.assertRaises(ValueError):
+    def test_missing_expectations_fail(self):
+        self.case["render_lines"].clear()
+        with self.assertRaisesRegex(ValueError, "expectations"):
             ledger.validate(self.case)
 
     def test_missing_and_modified_inputs_fail(self):
@@ -55,3 +50,16 @@ class EvidenceTests(unittest.TestCase):
     def test_swapped_labels_fail(self):
         with self.assertRaisesRegex(ValueError, "order"):
             ledger.require_lines("a. a\n1. ONE", ["1. ONE", "a. a"])
+
+    def test_cannot_publish_claims_supplied_by_manifest(self):
+        for field, value in (
+            ("claim", "all Word rendering implemented"),
+            ("source", "README.md"),
+            ("limitation", "none"),
+            ("status", "supported"),
+        ):
+            with self.subTest(field=field):
+                case = copy.deepcopy(self.case)
+                case["rows"] = [{"operation": "read", field: value}]
+                with self.assertRaisesRegex(ValueError, "manifest fields"):
+                    ledger.validate(case)
