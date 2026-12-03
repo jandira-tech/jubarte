@@ -17,13 +17,14 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 CASE = ROOT / "docs/maintainers/numbering-ledger/case.json"
 SOURCES = {
-    "read": "crates/jubarte-opc/src/numbering.rs",
+    "read": "crates/jubarte-markdown/src/markdown/from_docx/mod.rs",
     "compare": "crates/jubarte-redlines/src/document_comparer/mod.rs",
     "accept": "crates/jubarte-doc/src/changes.rs",
     "reject": "crates/jubarte-doc/src/changes.rs",
     "render": "crates/jubarte-render/src/convert/lists.rs",
 }
-INSERTED_FORMATS = (("Numbered 1", "decimal"), ("List item 1", "bullet"))
+INSERTED_TEXT = ("Numbered 1", "List item 1")
+DELETED_TEXT = ("ONE", "a")
 CLAUSE = {
     "standard": "ECMA-376-1:2016",
     "number": "17.9.18",
@@ -71,36 +72,71 @@ def run(*argv):
     return subprocess.run(argv, check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
-def check_insertions(redline):
-    with zipfile.ZipFile(redline) as package:
-        document = ET.fromstring(package.read("word/document.xml"))
-        numbering = ET.fromstring(package.read("word/numbering.xml"))
-    for text, fmt in INSERTED_FORMATS:
-        matches = [
-            para
-            for para in document.iter(W + "p")
-            if "".join(t.text or "" for ins in para.iter(W + "ins") for t in ins.iter(W + "t")) == text
-        ]
-        if len(matches) != 1:
-            raise ValueError(f"expected exactly one inserted paragraph {text!r}")
-        props = matches[0].find(f"{W}pPr/{W}numPr")
-        if props is None:
-            raise ValueError(f"missing numbering for {text!r}")
-        num = props.find(f"{W}numId")
-        level = props.find(f"{W}ilvl")
-        if num is None or level is None or level.get(W + "val") != "0":
-            raise ValueError(f"missing level-zero instance for {text!r}")
-        instance = num.attrib[W + "val"]
-        abstract = numbering.find(f"{W}num[@{W}numId='{instance}']/{W}abstractNumId")
-        if abstract is None:
-            raise ValueError(f"missing numbering definition for {text!r}")
-        ident = abstract.attrib[W + "val"]
-        actual = numbering.find(f"{W}abstractNum[@{W}abstractNumId='{ident}']/{W}lvl[@{W}ilvl='0']/{W}numFmt")
-        override = numbering.find(f"{W}num[@{W}numId='{instance}']/{W}lvlOverride[@{W}ilvl='0']/{W}lvl/{W}numFmt")
+def numbering_signature(para, numbering):
+    props = para.find(f"{W}pPr/{W}numPr")
+    if props is None:
+        return None
+    num = props.find(f"{W}numId")
+    level = props.find(f"{W}ilvl")
+    if num is None or level is None:
+        raise ValueError("expected explicit numId and ilvl for this pair")
+    instance = num.attrib[W + "val"]
+    ilvl = level.attrib[W + "val"]
+    concrete = numbering.find(f"{W}num[@{W}numId='{instance}']")
+    if concrete is None or (ref := concrete.find(W + "abstractNumId")) is None:
+        raise ValueError(f"missing numbering instance {instance}")
+    abstract_id = ref.attrib[W + "val"]
+    abstract = numbering.find(f"{W}abstractNum[@{W}abstractNumId='{abstract_id}']")
+    if abstract is None or (lvl := abstract.find(f"{W}lvl[@{W}ilvl='{ilvl}']")) is None:
+        raise ValueError(f"missing abstract numbering level {ilvl}")
+    override = concrete.find(f"{W}lvlOverride[@{W}ilvl='{ilvl}']")
+    values = []
+    for key in ("numFmt", "lvlText", "start"):
+        prop = lvl.find(W + key)
         if override is not None:
-            actual = override
-        if actual is None or actual.get(W + "val") != fmt:
-            raise ValueError(f"{text!r} does not resolve to {fmt}")
+            direct = override.find(f"{W}lvl/{W}{key}")
+            if direct is not None:
+                prop = direct
+            if key == "start" and override.find(W + "startOverride") is not None:
+                prop = override.find(W + "startOverride")
+        values.append(prop.get(W + "val") if prop is not None else None)
+    nsid = abstract.find(W + "nsid")
+    return (ilvl, *values, nsid.get(W + "val") if nsid is not None else None)
+
+
+def paragraphs(docx, revision=None):
+    with zipfile.ZipFile(docx) as package:
+        body = ET.fromstring(package.read("word/document.xml")).find(W + "body")
+        numbering = ET.fromstring(package.read("word/numbering.xml"))
+    if body is None:
+        raise ValueError("missing document body")
+    result = []
+    for para in body.findall(W + "p"):
+        if revision is None:
+            text = "".join(node.text or "" for node in para.iter(W + "t"))
+        else:
+            tag = W + ("delText" if revision == "del" else "t")
+            text = "".join(node.text or "" for mark in para.iter(W + revision) for node in mark.iter(tag))
+        if text:
+            result.append((text, numbering_signature(para, numbering)))
+    return result
+
+
+def check_redline(redline, original, revised):
+    for mark, source, expected in (
+        ("ins", revised, INSERTED_TEXT),
+        ("del", original, DELETED_TEXT),
+    ):
+        actual = paragraphs(redline, mark)
+        for text in expected:
+            signature = [value for name, value in source if name == text]
+            if len(signature) != 1 or signature[0] is None or [v for name, v in actual if name == text] != signature:
+                raise ValueError(f"{mark}: {text!r} does not resolve to the source numbering")
+
+
+def check_settlement(action, source, actual):
+    if not source or source != actual:
+        raise ValueError(f"{action}: text-bearing paragraphs or resolved numbering differ from source")
 
 
 def labels(lines):
@@ -116,15 +152,17 @@ def replay(case, binary, corpus, word, work):
     require_lines(run(binary, "read", revised, "-q"), case["read_lines"])
     observations = {"read": f"Revised agent view contains {labels(case['read_lines'])}, once each in order."}
     run(binary, "compare", original, revised, "--datetime", "2026-01-01T00:00:00Z", "-o", redline, "-q")
-    check_insertions(redline)
+    base_rows, next_rows = paragraphs(original), paragraphs(revised)
+    check_redline(redline, base_rows, next_rows)
     observations["compare"] = (
-        "Inserted paragraphs resolve at level zero: "
-        + ", ".join(f"`{text}` to `{fmt}`" for text, fmt in INSERTED_FORMATS)
-        + "."
+        f"The inserted {labels(INSERTED_TEXT)} and deleted {labels(DELETED_TEXT)} "
+        "match their source text and numbering signatures (level, format, template, start, nsid)."
     )
     for action, expect, absent in (("accept", "read_lines", "reject_lines"), ("reject", "reject_lines", "read_lines")):
         output = work / f"{action}.docx"
         run(binary, action, redline, "-o", output, "-q")
+        source = next_rows if action == "accept" else base_rows
+        check_settlement(action, source, paragraphs(output))
         if run(binary, "changes", output, "--json", "-q").strip():
             raise ValueError(f"{action} left tracked changes")
         view = run(binary, "read", output, "-q")
@@ -134,7 +172,8 @@ def replay(case, binary, corpus, word, work):
             raise ValueError(f"{action} retained discarded numbered text")
         observations[action] = (
             f"Resolved view contains {labels(case[expect])}, once each in order, "
-            f"and excludes {labels(case[absent])}. The changes listing is empty."
+            f"and excludes {labels(case[absent])}. All {len(source)} text-bearing top-level paragraphs "
+            "match the source in order, raw text and numbering signature. The changes listing is empty."
         )
     pdf = work / "rejected.pdf"
     run(binary, "convert", work / "reject.docx", "--revisions", "word", "-o", pdf, "-q")
@@ -158,11 +197,13 @@ def report(case, observations, binary_digest):
     lines = [
         f"# {title['standard']} §{title['number']} — {title['title']}",
         "",
+        "One pinned fixture pair. Checks cover explicit paragraph numbering in the main body.",
+        "",
         "| Operation | Evidence | Bounded claim |",
         "|---|---|---|",
     ]
     for op, observation in observations.items():
-        status = "partial" if op == "render" else "supported"
+        status = "partial" if op == "render" else "witnessed"
         lines.append(f"| {op} | {status} · `{SOURCES[op]}` | {observation} |")
     lines.extend(["", f"Executable SHA-256: `{binary_digest}`.", ""])
     lines.extend(f"- {key}: `{case[key]['sha256']}`" for key in ("original", "revised", "word_rejected_pdf"))

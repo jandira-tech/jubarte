@@ -63,3 +63,9 @@ class EvidenceTests(unittest.TestCase):
                 case["rows"] = [{"operation": "read", field: value}]
                 with self.assertRaisesRegex(ValueError, "manifest fields"):
                     ledger.validate(case)
+
+    def test_settlement_rejects_changed_format_and_leftover_paragraph(self):
+        source = [("ONE", ("0", "decimal", "%1.", "1", "AB"))]
+        for actual in ([("ONE", ("0", "bullet", "-", "1", "AB"))], [*source, ("Num 2", None)]):
+            with self.subTest(actual=actual), self.assertRaisesRegex(ValueError, "paragraphs"):
+                ledger.check_settlement("reject", source, actual)
