@@ -10,10 +10,14 @@ import math
 import os
 from pathlib import Path
 import platform
+import posixpath
+import re
 import signal
 import subprocess
 import sys
 import time
+import xml.etree.ElementTree as ET
+import zipfile
 
 
 def identity(path):
@@ -28,6 +32,37 @@ def identity(path):
     except OSError as error:
         result["error"] = str(error)
     return result
+
+
+def check_docx(path):
+    with zipfile.ZipFile(path) as package:
+        package.getinfo("[Content_Types].xml")
+        relationships = ET.fromstring(package.read("_rels/.rels"))
+        for rel in relationships:
+            if rel.get("Type", "").endswith("/officeDocument") and rel.get("TargetMode", "Internal") == "Internal":
+                name = posixpath.normpath(rel.attrib["Target"]).lstrip("/")
+                with package.open(name) as part:
+                    _, root = next(ET.iterparse(part, events=("start",)))
+                if root.tag in (
+                    "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}document",
+                    "{http://purl.oclc.org/ooxml/wordprocessingml/main}document",
+                ):
+                    return
+        raise ValueError("missing Word main document")
+
+
+def check_pdf(path):
+    with path.open("rb") as stream:
+        if stream.read(5) != b"%PDF-":
+            raise ValueError("missing PDF header")
+        length = stream.seek(0, os.SEEK_END)
+        stream.seek(max(0, length - 1024))
+        trailer = re.search(rb"startxref\s+(\d+)\s+%%EOF\s*$", stream.read())
+        if not trailer or int(trailer[1]) >= length:
+            raise ValueError("invalid PDF trailer")
+        stream.seek(int(trailer[1]))
+        if not re.match(rb"(?:xref\b|\d+\s+\d+\s+obj\b)", stream.read(64)):
+            raise ValueError("invalid PDF cross-reference offset")
 
 
 def measure(operation, argv, output, timeout):
@@ -75,7 +110,14 @@ def measure(operation, argv, output, timeout):
     elif not output.is_file() or output.stat().st_size == 0:
         row["status"] = "missing_output"
     else:
-        row.update(status="ok", output_sha256=identity(output)["sha256"])
+        try:
+            if operation == "render":
+                check_pdf(output)
+            else:
+                check_docx(output)
+            row.update(status="ok", output_sha256=identity(output)["sha256"])
+        except (OSError, KeyError, ValueError, zipfile.BadZipFile, ET.ParseError, RuntimeError) as error:
+            row.update(status="invalid_output", error=str(error))
     return row
 
 
