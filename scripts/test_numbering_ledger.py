@@ -36,10 +36,10 @@ class EvidenceTests(unittest.TestCase):
             base = Path(directory)
             entry = {"path": "a", "sha256": hashlib.sha256(b"old").hexdigest()}
             with self.assertRaises(FileNotFoundError):
-                ledger.verified(base, entry)
+                ledger.verified(base, entry, base / "snapshot")
             (base / "a").write_bytes(b"new")
             with self.assertRaisesRegex(ValueError, "digest"):
-                ledger.verified(base, entry)
+                ledger.verified(base, entry, base / "snapshot")
 
     def test_missing_changed_or_duplicate_label_fails(self):
         for text in ("", "2. ONE", "1. ONE\n1. ONE", "1. ONE TWO"):
@@ -69,3 +69,25 @@ class EvidenceTests(unittest.TestCase):
         for actual in ([("ONE", ("0", "bullet", "-", "1", "AB"))], [*source, ("Num 2", None)]):
             with self.subTest(actual=actual), self.assertRaisesRegex(ValueError, "paragraphs"):
                 ledger.check_settlement("reject", source, actual)
+
+    def test_snapshot_survives_replacement_of_original_input(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            (base / "input").write_bytes(b"original")
+            entry = {"path": "input", "sha256": hashlib.sha256(b"original").hexdigest()}
+            snapshot = ledger.verified(base, entry, base / "private-copy")
+            (base / "input").write_bytes(b"replacement")
+            self.assertEqual(snapshot.read_bytes(), b"original")
+
+    def test_changed_executable_refuses_publication(self):
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "jubarte"
+            binary.write_bytes(b"old")
+            digest = ledger.binary_digest(binary)
+            binary.write_bytes(b"new")
+            with self.assertRaisesRegex(ValueError, "executable changed"):
+                ledger.verify_executable(binary, digest)
+
+
+if __name__ == "__main__":
+    unittest.main()

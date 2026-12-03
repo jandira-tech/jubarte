@@ -12,7 +12,7 @@ python3 scripts/numbering_ledger.py --binary target/release/jubarte \
     --word-corpus ../neurotic_docx_bench/corpus/word
 ```
 
-The command prints a Markdown report and exits successfully only after replaying all five operations. Archive the output with the build commit. The report identifies the actual executable and input bytes. Use `--corpus PATH` to select a separate checkout of the pinned jubarte-test-corpus submodule. A missing or changed fixture fails verification.
+The command prints a Markdown report and exits successfully only after replaying all five operations. Archive the output with the build commit. The report identifies the actual executable and input bytes. Use `--corpus PATH` to select a separate checkout of the pinned jubarte-test-corpus submodule. The replay takes private copies of the pinned input bytes. A missing fixture or digest mismatch fails verification. Supply an immutable executable and keep it unchanged for the entire run. The checker hashes it before and after replay and refuses to report if the digests differ.
 
 ## What this case measures
 
