@@ -4,7 +4,6 @@
 """Measure four native CLI operations on one real document pair (Linux or macOS)."""
 
 import argparse
-from contextlib import suppress
 import hashlib
 import json
 import lzma
@@ -92,6 +91,24 @@ def check_pdf(path):
             raise ValueError("invalid PDF cross-reference offset")
 
 
+def kill_and_reap(pid):
+    """Reap the measured child even if the host refuses a process-group signal."""
+    try:
+        os.killpg(pid, signal.SIGKILL)
+    except (PermissionError, ProcessLookupError):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass  # The direct child exited before the fallback signal.
+        except PermissionError:
+            # Some hosts also deny signalling a child that has just exited.
+            result = os.wait4(pid, os.WNOHANG)
+            if result[0]:
+                return result
+            raise
+    return os.wait4(pid, 0)
+
+
 def measure(operation, argv, output, timeout):
     log = output.with_suffix(".log")
     row = {"operation": operation, "argv": argv, "output": str(output), "log": str(log)}
@@ -114,16 +131,15 @@ def measure(operation, argv, output, timeout):
                 left = deadline - time.monotonic()
                 if left <= 0:
                     timed_out = True
-                    with suppress(ProcessLookupError):
-                        os.killpg(process.pid, signal.SIGKILL)
-                    _, status, usage = os.wait4(process.pid, 0)
                     break
                 time.sleep(min(0.001, left))
         except BaseException:
-            with suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
+            _, status, _ = kill_and_reap(process.pid)
+            process.returncode = os.waitstatus_to_exitcode(status)
             raise
+
+        if timed_out:
+            _, status, usage = kill_and_reap(process.pid)
 
         process.returncode = os.waitstatus_to_exitcode(status)
         row.update(
@@ -174,7 +190,7 @@ def main():
         parser.error("--timeout must be finite and positive")
     run = args.run_dir.resolve()
     try:
-        run.mkdir(parents=True, exist_ok=False)
+        run.mkdir(mode=0o700, parents=True, exist_ok=False)
     except OSError as error:
         parser.error(str(error))
 
@@ -186,7 +202,10 @@ def main():
         "platform": platform.platform(),
         "cwd": os.getcwd(),
         "timeout_s": args.timeout,
-        "font_environment": {key: os.getenv(key) for key in ("JUBARTE_FONT_DIR", "JUBARTE_SYSTEM_FONTS")},
+        "font_environment": {
+            key: os.getenv(key) for key in ("JUBARTE_FONT_DIR", "JUBARTE_SYSTEM_FONTS", "JUBARTE_FONT_INDEX")
+        },
+        "timeout_environment": {"JUBARTE_TIMEOUT": os.getenv("JUBARTE_TIMEOUT")},
         "binary": identity(binary),
         "original": identity(original),
         "modified": identity(modified),
@@ -205,8 +224,14 @@ def main():
         else:
             rows.append(measure(operation, argv, output, args.timeout))
 
+    changed = {}
+    for label, path in (("binary", binary), ("original", original), ("modified", modified)):
+        final_identity = identity(path)
+        if final_identity != report[label]:
+            changed[label] = final_identity
+    report["changed_identities"] = changed
     (run / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return int(any(row["status"] != "ok" for row in report["operations"]))
+    return int(bool(changed) or any(row["status"] != "ok" for row in report["operations"]))
 
 
 if __name__ == "__main__":

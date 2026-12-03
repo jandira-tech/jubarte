@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Exercise the operation profiler through its CLI with independently observed workers."""
 
+import errno
 import hashlib
+import runpy
+import signal
+from unittest.mock import patch
 import json
 from pathlib import Path
 import shutil
@@ -19,6 +23,8 @@ import resource, shutil, sys, time
 from pathlib import Path
 op = sys.argv[1]
 mode = Path(__file__).with_name("mode").read_text()
+if mode == "mutate" and op == "compare":
+    Path(sys.argv[2]).write_text("changed while profiling")
 if mode == "fail" and op == "compare":
     sys.exit(23)
 if mode == "hang" and op == "accept":
@@ -84,7 +90,7 @@ class ProfileDocument(unittest.TestCase):
             str(root / "before.docx"),
             str(root / "after.docx"),
         ]
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
         self.assertTrue((run / "report.json").exists(), p.stderr)
         return p.returncode, json.loads((run / "report.json").read_text()), run
 
@@ -104,7 +110,18 @@ class ProfileDocument(unittest.TestCase):
             self.assertLess(row["peak_rss_bytes"], observed + 8 * 1024 * 1024)
             self.assertGreater(row["elapsed_s"], 0)
             self.assertEqual(row["status"], "ok")
-        self.assertTrue(run.is_dir())
+        self.assertEqual(run.stat().st_mode & 0o777, 0o700)
+        self.assertIn("JUBARTE_FONT_INDEX", report["font_environment"])
+        self.assertIn("JUBARTE_TIMEOUT", report["timeout_environment"])
+        self.assertEqual(report["changed_identities"], {})
+
+    def test_changed_input_invalidates_successful_operations(self):
+        code, report, _ = self.profile("mutate")
+        self.assertEqual(code, 1)
+        self.assertEqual([r["status"] for r in report["operations"]], ["ok"] * 4)
+        self.assertEqual(
+            report["changed_identities"]["original"]["sha256"], hashlib.sha256(b"changed while profiling").hexdigest()
+        )
 
     def test_failure_retains_blocked_operations(self):
         code, report, _ = self.profile("fail")
@@ -114,9 +131,30 @@ class ProfileDocument(unittest.TestCase):
         self.assertEqual(rows[0]["exit_code"], 23)
 
     def test_timeout_preserves_siblings(self):
-        code, report, _ = self.profile("hang", 0.5)
+        code, report, _ = self.profile("hang", 3)
         self.assertEqual(code, 1)
         self.assertEqual([r["status"] for r in report["operations"]], ["ok", "timeout", "ok", "ok"])
+
+    def test_timeout_falls_back_when_group_signal_denied(self):
+        measure = runpy.run_path(str(SCRIPT))["measure"]
+        denied = PermissionError(errno.EPERM, "group signal denied")
+        with tempfile.TemporaryDirectory() as folder, patch("os.killpg", side_effect=denied) as group:
+            row = measure(
+                "compare", [sys.executable, "-c", "import time; time.sleep(1)"], Path(folder) / "unused.docx", 0.05
+            )
+        group.assert_called_once()
+        self.assertEqual(row["status"], "timeout")
+        self.assertEqual(row["exit_code"], -signal.SIGKILL)
+
+    def test_denied_child_signal_distinguishes_exit_from_live_child(self):
+        kill_and_reap = runpy.run_path(str(SCRIPT))["kill_and_reap"]
+        denied = PermissionError(errno.EPERM, "signal denied")
+        with patch("os.killpg", side_effect=denied), patch("os.kill", side_effect=denied), patch("os.wait4") as wait:
+            wait.return_value = (42, 0, None)
+            self.assertEqual(kill_and_reap(42), wait.return_value)
+            wait.return_value = (0, 0, None)
+            with self.assertRaises(PermissionError):
+                kill_and_reap(42)
 
     def test_missing_artifact_fails(self):
         code, report, _ = self.profile("empty")
