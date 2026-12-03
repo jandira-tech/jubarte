@@ -51,11 +51,26 @@ def validate(case):
             raise ValueError(f"missing or repeated expectations in {key}")
 
 
-def verified(base, entry):
+def verified(base, entry, snapshot):
     path = base / entry["path"]
-    if hashlib.sha256(path.read_bytes()).hexdigest() != entry["sha256"]:
+    contents = path.read_bytes()
+    if hashlib.sha256(contents).hexdigest() != entry["sha256"]:
         raise ValueError(f"fixture digest mismatch: {path}")
-    return path
+    snapshot.write_bytes(contents)
+    return snapshot
+
+
+def binary_digest(binary):
+    digest = hashlib.sha256()
+    with binary.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def verify_executable(binary, digest):
+    if binary_digest(binary) != digest:
+        raise ValueError(f"executable changed during replay: {binary}")
 
 
 def require_lines(text, expected):
@@ -145,9 +160,9 @@ def labels(lines):
 
 def replay(case, binary, corpus, word, work):
     validate(case)
-    original = verified(corpus, case["original"])
-    revised = verified(corpus, case["revised"])
-    oracle = verified(word, case["word_rejected_pdf"])
+    original = verified(corpus, case["original"], work / "original.docx")
+    revised = verified(corpus, case["revised"], work / "revised.docx")
+    oracle = verified(word, case["word_rejected_pdf"], work / "reference.pdf")
     redline = work / "redline.docx"
     require_lines(run(binary, "read", revised, "-q"), case["read_lines"])
     observations = {"read": f"Revised agent view contains {labels(case['read_lines'])}, once each in order."}
@@ -219,9 +234,12 @@ def main():
     case = json.loads(CASE.read_text())
     scratch = ROOT / ".scratch"
     scratch.mkdir(exist_ok=True)
+    binary = args.binary.resolve()
+    digest = binary_digest(binary)
     with tempfile.TemporaryDirectory(dir=scratch) as directory:
-        observations = replay(case, args.binary.resolve(), args.corpus, args.word_corpus, Path(directory))
-    print(report(case, observations, hashlib.sha256(args.binary.read_bytes()).hexdigest()))
+        observations = replay(case, binary, args.corpus, args.word_corpus, Path(directory))
+    verify_executable(binary, digest)
+    print(report(case, observations, digest))
 
 
 if __name__ == "__main__":
