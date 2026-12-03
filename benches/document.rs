@@ -73,7 +73,7 @@ fn bench_document_phases(c: &mut Criterion) {
         group.bench_function(format!("main_dom_parse/{id}"), |b| {
             b.iter(|| {
                 let mut dom = Dom::new();
-                dom.try_parse_xdocument(black_box(&xml)).expect("parse XML");
+                dom.parse_xdocument(black_box(&xml));
                 black_box(dom)
             });
         });
