@@ -36,7 +36,7 @@ jobs:
       matrix:
         include:
           - mode: simulation
-            runner: ubuntu-latest
+            runner: self-hosted
           - mode: walltime
             runner: codspeed-macro
     runs-on: ${{ matrix.runner }}
