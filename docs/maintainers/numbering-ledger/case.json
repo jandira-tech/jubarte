@@ -1,0 +1,32 @@
+{
+  "clause": {
+    "standard": "ECMA-376-1:2016",
+    "number": "17.9.18",
+    "title": "numId (Numbering Definition Instance Reference)"
+  },
+  "original": {
+    "path": "neurotic_docx_bench/corpus/word_redlines_superdoc/docx_source/super_editor__complex_list_def_short_fde20a67.docx",
+    "sha256": "7c87c9cd93c88ca11c7788d3bc244e3f243c59ed9772a766485862d80629eef7"
+  },
+  "revised": {
+    "path": "neurotic_docx_bench/corpus/word_redlines_superdoc/docx_source/super_editor__basic_list_0fcfe705.docx",
+    "sha256": "9b9fce74d99253e66707cf7da0fab65b4816cad355a4248bb7198464b02002b0"
+  },
+  "word_rejected_pdf": {
+    "path": "reject_all/pdf/7c87c9cd93_super_editor__complex_list_def_short_fde20a67__vs__9b9fce74d9_super_editor__basic_list_0fcfe705_redline_e56790bd63.pdf",
+    "sha256": "b18acbd6a115c35b98bacd3d2f88da1e79140f09e1958622e7f9ae0bd3c1eaca"
+  },
+  "read_lines": [
+    "1. Numbered 1",
+    "2. Num 2",
+    "3. last"
+  ],
+  "reject_lines": [
+    "1. **<u>ONE</u>**",
+    "1. <u>a</u>"
+  ],
+  "render_lines": [
+    "1. ONE",
+    "a. a"
+  ]
+}

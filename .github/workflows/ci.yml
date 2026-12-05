@@ -607,6 +607,10 @@ jobs:
         run: |
           uv run --with coverage coverage run --branch --include='scripts/openssf_attest.py' scripts/test_openssf_attest.py
           uv run --with coverage coverage report --fail-under=90
+      - name: Benchmark diagnostics and numbering ledger controls
+        run: |
+          python3 -m unittest discover -s scripts -p test_profile_document.py
+          python3 -m unittest discover -s scripts -p test_numbering_ledger.py
       - run: python3 scripts/test_check_release_info.py
       - run: python3 scripts/test_library_readmes.py
       # The README gate itself, on every PR: docs.yml runs it only when its
