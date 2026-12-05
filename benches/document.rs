@@ -19,7 +19,9 @@ use jubarte::changes::{self, ChangeFilter};
 use jubarte::convert::{PdfOptions, RevisionStyle, docx_to_pdf_with};
 use jubarte::document_comparer::compare_documents;
 use jubarte::markdown::{MarkdownOptions, docx_to_markdown};
+use jubarte::opc::PartFs;
 use jubarte::validate::validate;
+use jubarte::xmllinq::Dom;
 
 /// The inputs: the canonical pair's redline, built by `compare_documents`,
 /// and a Word redline dense with comments.
@@ -56,6 +58,27 @@ fn redlines() -> &'static [(&'static str, Vec<u8>)] {
         }
         docs
     })
+}
+
+/// Measure the actual package-open and main-part parse APIs in isolation.
+fn bench_document_phases(c: &mut Criterion) {
+    let mut group = c.benchmark_group("document_phase");
+    for (id, doc) in redlines() {
+        group.bench_function(format!("package_open/{id}"), |b| {
+            b.iter(|| black_box(PartFs::open(black_box(doc)).expect("open package")));
+        });
+        let package = PartFs::open(doc).expect("open fixture");
+        let main = package.main_document_part().expect("main document part");
+        let xml = package.part_string(&main).expect("main part XML");
+        group.bench_function(format!("main_dom_parse/{id}"), |b| {
+            b.iter(|| {
+                let mut dom = Dom::new();
+                dom.parse_xdocument(black_box(&xml));
+                black_box(dom)
+            });
+        });
+    }
+    group.finish();
 }
 
 fn bench_changes(c: &mut Criterion) {
@@ -122,6 +145,7 @@ fn bench_pdf(c: &mut Criterion) {
 
 criterion_group!(
     benches,
+    bench_document_phases,
     bench_changes,
     bench_validate,
     bench_markdown,
