@@ -321,7 +321,11 @@ class CriterionAbab(unittest.TestCase):
             # The state directory is a tempfile. On Linux that path is under
             # /tmp, so remove it before checking that criterion was not aimed
             # at the system temp directory (#2056). Every call, not the first.
-            outside_state = call.replace(str(self.state), "")
+            # The first field is the directory cargo ran in, the checkout or a
+            # worktree, which a runner may keep under /tmp too: only the
+            # arguments and CRITERION_HOME are checked.
+            _cwd, arguments = call.split("|", 1)
+            outside_state = arguments.replace(str(self.state), "")
             self.assertNotIn("/tmp", outside_state, call)
         # six offline comparisons: both self-noise checks and all four B-vs-A
         cmps = [c.split("|")[1] for c in calls if "--load-baseline" in c]
