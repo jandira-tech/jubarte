@@ -1755,7 +1755,11 @@ mod tests {
         std::fs::write(temp.path().join("input"), b"readable").unwrap();
         std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o500)).unwrap();
         let result = OutputRoot::open_confined(temp.path());
-        std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o700)).unwrap();
+        // A process that ignores directory modes (root) removes `stale`
+        // anyway, so there is no mode left to restore; reading still holds.
+        if stale.exists() {
+            std::fs::set_permissions(&stale, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
         assert_eq!(
             result.unwrap().read(Path::new("input")).unwrap(),
             b"readable"
