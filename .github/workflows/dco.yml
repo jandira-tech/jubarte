@@ -10,13 +10,20 @@ name: DCO
 # read-only token.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: [main]
 
 permissions:
   contents: read
 
+concurrency:
+  # PR runs share a per-PR group; the 'closed' event (merge) joins it and cancels in-flight checks.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   signed-off:
+    if: github.event.action != 'closed'
     name: commits are signed off
     runs-on: self-hosted
     timeout-minutes: 5

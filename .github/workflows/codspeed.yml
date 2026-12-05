@@ -15,6 +15,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   # Lets CodSpeed start a run by hand, to backfill a baseline.
   workflow_dispatch:
 
@@ -30,6 +31,7 @@ env:
 
 jobs:
   benchmarks:
+    if: github.event.action != 'closed'
     name: benchmarks (${{ matrix.mode }})
     strategy:
       fail-fast: false
