@@ -233,7 +233,7 @@ jubarte-markdown = { path = "crates/jubarte-markdown", version = "=0.21.0", defa
 jubarte-edit = { path = "crates/jubarte-edit", version = "=0.21.0", default-features = false }
 jubarte-cli = { path = "crates/jubarte-cli", version = "=0.21.0", default-features = false }
 jubarte-mcp = { path = "crates/jubarte-mcp", version = "=0.21.0", default-features = false }
-rmcp = { version = "=3.12.0", default-features = false, features = ["server", "transport-io"] }
+rmcp = { version = "=3.12.1", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1", default-features = false, features = ["rt"] }
 
 # Upstream OPC types on zip 9 and patched quick-xml 0.41. The adapter keeps
