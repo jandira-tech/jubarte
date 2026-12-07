@@ -9,6 +9,7 @@ allowBuilds:
 patchedDependencies:
   '@chenglou/pretext@0.0.5': patches/@chenglou__pretext@0.0.5.patch
 overrides:
-  # GHSA-ghv9-86vm-4v8m (Dependabot #9): cross-spawn < 7.1.0, through the
-  # dev toolchain only; nothing of it reaches the built card.
-  cross-spawn: 7.1.0
+  # GHSA-ghv9-86vm-4v8m (Dependabot #9, < 7.1.0) and GHSA-w3gc-668g-rf8f
+  # (Dependabot #10, < 7.1.1): cross-spawn, through @modelcontextprotocol/client;
+  # nothing of it reaches the built card (a browser bundle with no child_process).
+  cross-spawn: 7.1.2
