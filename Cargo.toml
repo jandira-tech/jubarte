@@ -306,7 +306,7 @@ criterion = { package = "codspeed-criterion-compat", version = "6.1.0" }
 # so the git patch onto jandira-tech/ooxmlsdk is gone (#1092).
 ooxmlsdk = { version = "0.15.0", default-features = false, features = ["parts"] }
 # tests/agent_text_view.rs: the agent view's header must parse as YAML.
-saphyr = "0.3"
+saphyr = "0.4"
 tempfile = "3"
 
 [dependencies]
