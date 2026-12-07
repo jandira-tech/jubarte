@@ -71,6 +71,11 @@ impl Root {
         #[cfg(not(unix))]
         let expected = None;
         let output = OutputRoot::open_confined_as(&canonical, expected)?;
+        // On Linux the open above holds an O_PATH handle, which a directory
+        // the server may not list (mode 000) still grants; macOS refuses
+        // the open itself. Opening the listing once, reading no entry, fails
+        // startup on both, before font-index writes are turned off.
+        output.list_directory(Path::new(""), 0)?;
         Ok(Self {
             output,
             jobs: JobGate::default(),

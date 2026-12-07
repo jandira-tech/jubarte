@@ -24,12 +24,16 @@ const TOP_LEVEL: &[&str] = &[
     ".claude-plugin",
     ".codex-plugin",
     ".config",
+    // the build context the root Dockerfile may read (#336)
+    ".dockerignore",
     ".editorconfig",
     ".gitattributes",
     ".github",
     ".gitignore",
     ".gitleaks.toml",
     ".gitmodules",
+    // the uvx launch MCP clients read from a checkout's root (#336)
+    ".mcp.json",
     ".shellcheckrc",
     "AGENTS.md",
     "CHANGELOG.md",
@@ -38,6 +42,9 @@ const TOP_LEVEL: &[&str] = &[
     "CONTRIBUTING.md",
     "Cargo.lock",
     "Cargo.toml",
+    // the MCP server image Glama and the Docker MCP Catalog build from the
+    // repository root (#336)
+    "Dockerfile",
     "GEMINI.md",
     "KNOWN_ISSUES.md",
     "LICENSE",
@@ -55,6 +62,8 @@ const TOP_LEVEL: &[&str] = &[
     "examples",
     "fuzz",
     "gemini-extension.json",
+    // the Glama directory's server record, at the root by its spec (#336)
+    "glama.json",
     "jubarte-mcp-ui",
     "jubarte-python",
     "jubarte-rust-inproc",
@@ -63,6 +72,10 @@ const TOP_LEVEL: &[&str] = &[
     "keys",
     // the skill packages' generator inputs and the .mcpb packager lockfile
     "packaging",
+    // the Claude directory's own plugin folder: the uvx launch, its icon,
+    // README and licence copies; the directory's validator times out on
+    // the whole repository (#336)
+    "plugins",
     "pyrefly.toml",
     "release_info",
     "ruff.toml",

@@ -97,20 +97,28 @@ def test_signature_docs_distinguish_cli_zipsign_from_skill_attestations():
 
 
 def test_readme_mcpb_download_uses_the_asset_platform_label():
-    readme = (ROOT / 'README.md').read_text(encoding='utf-8')
-    assert '"jubarte-$VARIANT-$VERSION-$PLATFORM.mcpb"' in readme
-    assert '"jubarte-$VARIANT-$VERSION-$TARGET.mcpb"' not in readme
+    # The README's install table points at the installation guide for the
+    # per-platform download (#336); the guide spells the asset's name.
+    guide = (ROOT / 'docs/adoption/skill.md').read_text(encoding='utf-8')
+    assert '"jubarte-$VARIANT-$VERSION-$PLATFORM.mcpb"' in guide
+    for name in ['README.md', 'docs/adoption/skill.md']:
+        text = (ROOT / name).read_text(encoding='utf-8')
+        assert '"jubarte-$VARIANT-$VERSION-$TARGET.mcpb"' not in text
 
 
 def test_integration_plugin_docs_offer_one_step_and_legacy_install():
-    for name in ['README.md', 'docs/adoption/skill.md']:
-        text = (ROOT / name).read_text(encoding='utf-8')
-        assert '/plugin install jubarte-slim-macos-aarch64 --marketplace jandira-tech/jubarte' in text
-        assert '2.1.275' in text
-        assert 'plugin marketplace add' in text
-        assert 'plugin install jubarte-slim-macos-aarch64@jubarte' in text
-    # The root plugin is full, so its validator also needs its own install line.
-    assert '/plugin install jubarte-full-macos-aarch64 --marketplace jandira-tech/jubarte' in (ROOT / 'README.md').read_text(encoding='utf-8')
+    guide = (ROOT / 'docs/adoption/skill.md').read_text(encoding='utf-8')
+    assert '/plugin install jubarte-slim-macos-aarch64 --marketplace jandira-tech/jubarte' in guide
+    assert '2.1.275' in guide
+    assert 'plugin marketplace add' in guide
+    assert 'plugin install jubarte-slim-macos-aarch64@jubarte' in guide
+    # The README leads with the portable plugin (#336) and keeps the pinned
+    # per-platform archive; the root plugin is full, so its validator also
+    # needs its own install line.
+    readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+    assert '/plugin install jubarte --marketplace jandira-tech/jubarte' in readme
+    assert '2.1.275' in readme
+    assert '/plugin install jubarte-full-macos-aarch64 --marketplace jandira-tech/jubarte' in readme
 
 
 def test_integration_plugin_icon_is_the_licensed_whale_svg():

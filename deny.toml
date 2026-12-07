@@ -70,6 +70,11 @@ skip = [
     { name = "syn" },
     # windows crates still mix 0.52 and 0.61.
     { name = "windows-sys" },
+    # windows-sys 0.101 brings windows-link 0.101 beside 0.61's 0.2. The
+    # fuzz graph resolves fresh (fuzz/Cargo.lock is not tracked) and takes
+    # 0.101 through anstream, fs-set-times, io-extras and winx; the root graph
+    # holds one version and warns "unnecessary-skip", as for getrandom.
+    { name = "windows-link" },
     # The Windows target triples pull a second windows-targets set beside
     # the host one in the binding workspaces (python, wasm, inproc, fuzz).
     # The root graph has one set, so cargo-deny warns "unnecessary-skip"
