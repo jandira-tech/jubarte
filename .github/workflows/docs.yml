@@ -25,6 +25,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - .github/workflows/docs.yml
       - src/**
@@ -89,6 +90,7 @@ env:
 
 jobs:
   drift:
+    if: github.event.action != 'closed'
     name: generated docs drift
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
     steps:
@@ -137,6 +139,7 @@ jobs:
         run: scripts/gen_docs.sh --check
 
   rtd:
+    if: github.event.action != 'closed'
     name: ReadTheDocs books (check_rtd.py, pinned mdBook)
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
     steps:
@@ -177,6 +180,7 @@ jobs:
           done
 
   claims:
+    if: github.event.action != 'closed'
     name: adoption claims (tests/adoption.rs)
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
     steps:
@@ -204,6 +208,7 @@ jobs:
         run: cargo test --release --test adoption --test legacy_doc_convert --test legacy_doc
 
   examples:
+    if: github.event.action != 'closed'
     name: side-by-side examples (examples/adoption)
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
     needs: claims
