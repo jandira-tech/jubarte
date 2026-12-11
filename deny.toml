@@ -115,6 +115,10 @@ allow-build-scripts = [
     # zip 9.4.2 (fuzz graph) depends on this crate. Its build script only
     # sets rustc cfgs.
     "constant_time_eq",
+    # sha1 0.11 and sha2 0.11 (fuzz graph, resolved fresh) take 0.3.2,
+    # whose build script asks rustc which target features it knows and
+    # writes a macro to OUT_DIR. A rustc probe; nothing native.
+    "cpufeatures",
     "crc32fast",
     "crossbeam-deque",
     "crossbeam-epoch",
