@@ -15,6 +15,9 @@
 //! between two paragraphs, and leaves section-break paragraphs and the
 //! story's final pilcrow where they stand. A comment body is no container
 //! of it: the comparison never gives it one.
+//!
+//! #2553 review — the paragraph pass also trades a whole-revised table or
+//! block content control, and never sets two tables side by side.
 
 use super::*;
 
@@ -918,6 +921,182 @@ fn paragraphs_never_trade_across_a_table() {
                 "i2".to_string()
             ]
         )
+    );
+}
+
+// ---- #2553 review: whole-revised tables and content controls ----
+
+/// A one-column table whose rows each read one of `cells`, each row's
+/// `w:trPr` carrying its entry of `rows` (`ins`, `del`, or `""` for an
+/// unrevised row).
+fn table_rows(rows: &[&str], cells: &[&str]) -> String {
+    let mut xml = String::from("<w:tbl>");
+    for (kind, cell) in rows.iter().zip(cells) {
+        let properties = if kind.is_empty() {
+            String::new()
+        } else {
+            format!(r#"<w:trPr><w:{kind} w:id="9" {BY}/></w:trPr>"#)
+        };
+        let paragraph = if kind.is_empty() {
+            plain(cell)
+        } else {
+            whole(kind, 9, cell)
+        };
+        xml.push_str(&format!(
+            "<w:tr>{properties}<w:tc>{paragraph}</w:tc></w:tr>"
+        ));
+    }
+    xml.push_str("</w:tbl>");
+    xml
+}
+
+/// A table whose every row is deleted or inserted trades as a whole-revised
+/// paragraph does: a paragraph replacing a deleted table follows it, and a
+/// table replacing a deleted paragraph follows that. Reads the same and is
+/// idempotent.
+#[test]
+fn a_whole_revised_table_trades_like_a_paragraph() {
+    for (fragment, expected) in [
+        (
+            format!(
+                "{}{}",
+                whole("ins", 1, "new words"),
+                table_rows(&["del", "del"], &["old a", "old b"])
+            ),
+            ["tbl", "p", "sectPr"],
+        ),
+        (
+            format!(
+                "{}{}",
+                table_rows(&["ins", "ins"], &["new a", "new b"]),
+                whole("del", 1, "old words")
+            ),
+            ["p", "tbl", "sectPr"],
+        ),
+    ] {
+        let (mut dom, root) = document(&fragment);
+        let (accepted, rejected) = (view(&dom, root, true), view(&dom, root, false));
+        reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+        assert_eq!(children(&dom, body(&dom, root)), expected, "{fragment}");
+        assert_eq!(
+            (view(&dom, root, true), view(&dom, root, false)),
+            (accepted, rejected)
+        );
+        let once = dom.serialize_element(root);
+        reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+        assert_eq!(dom.serialize_element(root), once, "idempotent");
+    }
+}
+
+/// A table with an unrevised row, with rows of both kinds, or with a cell
+/// paragraph its row's revision does not cover, is no whole-revised block:
+/// it ends the run as an unrevised table does.
+#[test]
+fn a_partly_revised_table_still_ends_the_run() {
+    for rows in [["del", ""], ["del", "ins"]] {
+        let (mut dom, root) = document(&format!(
+            "{}{}",
+            whole("ins", 1, "new words"),
+            table_rows(&rows, &["row a", "row b"])
+        ));
+        let before = dom.serialize_element(root);
+        reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+        assert_eq!(dom.serialize_element(root), before, "{rows:?}");
+    }
+    // A row marked deleted around text no deletion covers is no whole
+    // deletion: accepting would still read the text.
+    let unmarked = format!(
+        r#"<w:tbl><w:tr><w:trPr><w:del w:id="9" {BY}/></w:trPr><w:tc>{}</w:tc></w:tr></w:tbl>"#,
+        plain("still read")
+    );
+    let (mut dom, root) = document(&format!("{}{unmarked}", whole("ins", 1, "new words")));
+    let before = dom.serialize_element(root);
+    reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+    assert_eq!(dom.serialize_element(root), before);
+    // A table with no row at all reads as no kind either.
+    let (mut dom, root) = document(&format!(
+        "{}<w:tbl/>{}",
+        whole("ins", 1, "new words"),
+        whole("del", 2, "old words")
+    ));
+    let before = dom.serialize_element(root);
+    reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+    assert_eq!(dom.serialize_element(root), before);
+}
+
+/// A block content control whose content is all deleted trades ahead of
+/// the paragraph inserted before it; one holding both kinds, or an
+/// unrevised paragraph, ends the run.
+#[test]
+fn a_whole_revised_content_control_trades_like_a_paragraph() {
+    let control = |content: &str| format!("<w:sdt><w:sdtContent>{content}</w:sdtContent></w:sdt>");
+    let deleted = control(&format!(
+        "{}{}",
+        whole("del", 2, "old a"),
+        whole("del", 3, "old b")
+    ));
+    let (mut dom, root) = document(&format!("{}{deleted}", whole("ins", 1, "new words")));
+    reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+    assert_eq!(children(&dom, body(&dom, root)), ["sdt", "p", "sectPr"]);
+
+    for content in [
+        format!("{}{}", whole("del", 2, "old a"), whole("ins", 3, "new a")),
+        format!("{}{}", whole("del", 2, "old a"), plain("kept")),
+        String::new(),
+    ] {
+        let (mut dom, root) = document(&format!(
+            "{}{}",
+            whole("ins", 1, "new words"),
+            control(&content)
+        ));
+        let body_before = children(&dom, body(&dom, root));
+        reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+        assert_eq!(children(&dom, body(&dom, root)), body_before, "{content}");
+        assert_eq!(body_before, ["p", "sdt", "sectPr"]);
+    }
+}
+
+/// No trade sets two tables side by side that were not: Word reads two
+/// adjacent tables as one, and rejecting would fuse them (#1826). Inside
+/// the run, and against a table just before or after it.
+#[test]
+fn a_trade_never_sets_two_tables_side_by_side() {
+    let deleted = |cell: &str| table_rows(&["del"], &[cell]);
+    let unrevised = table_rows(&[""], &["kept"]);
+    for fragment in [
+        format!(
+            "{}{}{}",
+            deleted("first"),
+            whole("ins", 1, "between"),
+            deleted("second")
+        ),
+        format!(
+            "{unrevised}{}{}",
+            whole("ins", 1, "new words"),
+            deleted("old")
+        ),
+        format!(
+            "{}{}{unrevised}",
+            table_rows(&["ins"], &["new"]),
+            whole("del", 1, "old words")
+        ),
+    ] {
+        let (mut dom, root) = document(&fragment);
+        let before = dom.serialize_element(root);
+        reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+        assert_eq!(dom.serialize_element(root), before, "{fragment}");
+    }
+    // Two tables already side by side may stay so.
+    let (mut dom, root) = document(&format!(
+        "{}{}{}",
+        whole("ins", 1, "new words"),
+        deleted("first"),
+        deleted("second")
+    ));
+    reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+    assert_eq!(
+        children(&dom, body(&dom, root)),
+        ["tbl", "tbl", "p", "sectPr"]
     );
 }
 

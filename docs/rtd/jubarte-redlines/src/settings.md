@@ -34,8 +34,8 @@ Words' Compare writes different markup read that field: a paired table row
 whose two sides have different cell counts gets `cellDel` on the original's
 extra cells and `cellIns` on the revision's, and every replacement is
 written deletion first, then insertion, inside a paragraph and between the
-paragraphs of a replaced block (#2550), where Mac Word 16 writes the
-insertion first.
+paragraphs and whole-revised tables of a replaced block (#2550, #2553),
+where Mac Word 16 writes the insertion first.
 
 arthrod/jubarte#156 adds three more, all in the alignment: a heading and
 the table under it that a deleted gap precedes stay `Equal` (the skip-ahead

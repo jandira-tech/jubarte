@@ -731,3 +731,116 @@ fn comment_bookmark_and_move_anchors_survive_the_windows_reordering() {
     assert_deletions_first(&xml, "word-windows anchors");
     crate::common::validity::assert_word_valid_package(&out);
 }
+
+// ---- #2553 review: replaced tables ----
+
+/// A table of `rows`, each row a list of cell texts.
+fn table(rows: &[&[&str]]) -> String {
+    let mut xml = String::from("<w:tbl><w:tblPr><w:tblW w:w=\"0\" w:type=\"auto\"/></w:tblPr>");
+    let columns = rows.first().map_or(0, |r| r.len());
+    xml.push_str("<w:tblGrid>");
+    for _ in 0..columns {
+        xml.push_str("<w:gridCol w:w=\"2000\"/>");
+    }
+    xml.push_str("</w:tblGrid>");
+    for row in rows {
+        xml.push_str("<w:tr>");
+        for cell in *row {
+            xml.push_str("<w:tc><w:tcPr><w:tcW w:w=\"2000\" w:type=\"dxa\"/></w:tcPr>");
+            xml.push_str(&para(cell));
+            xml.push_str("</w:tc>");
+        }
+        xml.push_str("</w:tr>");
+    }
+    xml.push_str("</w:tbl>");
+    xml
+}
+
+/// `D-tbl` / `I-tbl` for a table whose every row is deleted / inserted,
+/// `?-tbl` for any other table, and the paragraph labels of [`blocks`];
+/// each block directly under the body.
+fn body_blocks(dom: &Dom, root: NodeId) -> Vec<String> {
+    let body = dom.element(root, &W::body()).unwrap();
+    dom.elements(body, None)
+        .into_iter()
+        .filter_map(|b| {
+            if dom.name_is(b, &W::tbl()) {
+                let rows = dom.descendants(b, Some(&W::tr()));
+                let row_has = |rev: &XName| {
+                    rows.iter().all(|&tr| {
+                        dom.element(tr, &W::tr_pr())
+                            .is_some_and(|trpr| dom.element(trpr, rev).is_some())
+                    })
+                };
+                let label = if row_has(&W::del()) {
+                    'D'
+                } else if row_has(&W::ins()) {
+                    'I'
+                } else {
+                    '?'
+                };
+                Some(format!("{label}-tbl({})", text(dom, b)))
+            } else if dom.name_is(b, &W::p()) {
+                Some(match whole(dom, b) {
+                    Some(true) => format!("I({})", text(dom, b)),
+                    Some(false) => format!("D({})", text(dom, b)),
+                    None => format!("?({})", text(dom, b)),
+                })
+            } else {
+                None
+            }
+        })
+        .collect()
+}
+
+/// The body blocks of the redline, in `mode`, of a document whose middle
+/// block `old` becomes `new`, between two paragraphs the revision keeps.
+fn replaced_block(old: &str, new: &str, mode: CompareMode) -> (Vec<String>, Vec<u8>) {
+    let document = |middle: &str| {
+        docx::docx(&format!(
+            "{}{middle}{}",
+            para("Intro paragraph stays."),
+            para("Tail paragraph stays.")
+        ))
+    };
+    let out = redline(&document(old), &document(new), mode);
+    let (dom, root) = parse(&part(&out, "word/document.xml"));
+    (body_blocks(&dom, root), out)
+}
+
+/// The position of the first block whose label starts with `prefix`.
+fn first(blocks: &[String], prefix: &str) -> usize {
+    blocks
+        .iter()
+        .position(|b| b.starts_with(prefix))
+        .unwrap_or_else(|| panic!("no {prefix} block in {blocks:?}"))
+}
+
+/// A table replaced by a paragraph, and a paragraph replaced by a table,
+/// read the deleted block before the inserted one in `word-windows`, as a
+/// replaced paragraph does (#2553 review: the Windows block pass also
+/// classifies whole-deleted and whole-inserted tables). `word` keeps Mac
+/// Word's order, the inserted block first (`reorder_replaced_blocks`).
+#[test]
+fn a_replaced_table_is_deleted_then_inserted_in_word_windows() {
+    let old_table = table(&[&["Alpha cell", "Beta cell"], &["Gamma cell", "Delta cell"]]);
+    let new_paragraph = para("A brand new closing remark replaces the grid.");
+    for (old, new, deleted, inserted) in [
+        (old_table.as_str(), new_paragraph.as_str(), "D-tbl", "I("),
+        (new_paragraph.as_str(), old_table.as_str(), "D(", "I-tbl"),
+    ] {
+        let (windows, out) = replaced_block(old, new, CompareMode::WordWindows);
+        assert!(
+            first(&windows, deleted) < first(&windows, inserted),
+            "word-windows: {windows:?}"
+        );
+        assert_deletions_first(&part(&out, "word/document.xml"), "word-windows table");
+        crate::common::validity::assert_word_valid_package(&out);
+
+        let (word, _) = replaced_block(old, new, CompareMode::Word);
+        assert!(
+            first(&word, inserted) < first(&word, deleted),
+            "word: {word:?}"
+        );
+    }
+}

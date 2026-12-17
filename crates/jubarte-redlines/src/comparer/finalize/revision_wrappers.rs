@@ -201,10 +201,18 @@ pub fn reorder_deletions_before_insertions(dom: &mut Dom, node: NodeId) {
 /// `w:hdr`, `w:ftr`, `w:txbxContent` and `w:sdtContent` — the text-box
 /// and content-control bodies among them, as the merge pass
 /// [`merge_replaced_paragraphs_in`] walks them (#2555) — take each maximal
-/// run of adjacent whole-deleted and whole-inserted paragraphs that holds
-/// both kinds and stable-partition it, deletions first (a `w:tbl` or
-/// `w:sdt` block between two paragraphs ends the run, so no paragraph
-/// ever trades across one).
+/// run of adjacent whole-deleted and whole-inserted blocks that holds
+/// both kinds and stable-partition it, deletions first. A block is a
+/// paragraph, a table whose every row is deleted (`w:trPr/w:del`) or
+/// inserted (`w:trPr/w:ins`) with every cell paragraph revised the same
+/// way, or a block `w:sdt` whose content blocks are
+/// all whole-revised the same way — the blocks [`reorder_replaced_blocks`]
+/// moves for Mac Word, so a table replaced by a paragraph (or a paragraph
+/// by a table) reads the deleted block first too (#2553). Any other table
+/// or `w:sdt` ends the run, so no paragraph trades across one. A run whose
+/// partition would set two tables side by side that were not is left as it
+/// stands: Word fuses adjacent tables, and rejecting would join them
+/// (#1826).
 ///
 /// A text node holding only whitespace — the line break and indentation a
 /// part written with them keeps between two paragraphs — reads as no text.
@@ -286,13 +294,11 @@ pub fn reorder_deleted_paragraphs_before_inserted(dom: &mut Dom, root: NodeId) {
                     .chain(run.iter().filter(|&&(_, k)| k == Some(true)))
                     .map(|&(k, _)| k)
                     .collect();
-                order_siblings(
-                    dom,
-                    container,
-                    &members,
-                    &order,
-                    kids.get(end).map(|&(k, _)| k),
-                );
+                let before = start.checked_sub(1).map(|i| kids[i].0);
+                let after = kids.get(end).map(|&(k, _)| k);
+                if !joins_tables(dom, before, &members, &order, after) {
+                    order_siblings(dom, container, &members, &order, after);
+                }
             }
             start = end;
         }
@@ -310,10 +316,68 @@ fn is_indentation(dom: &Dom, node: NodeId) -> bool {
             .is_some_and(|t| t.bytes().all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n')))
 }
 
-/// `Some(false)` for a paragraph that is wholly deleted, `Some(true)` for
-/// one wholly inserted and `None` for anything else; the paragraphs
-/// [`reorder_deleted_paragraphs_before_inserted`] trades.
+/// True when writing the blocks `run` (between `before` and `after`) in
+/// `order` would set two `w:tbl` side by side that are not side by side
+/// now. Word reads two adjacent tables as one, so such a trade would fuse
+/// them (#1826).
+fn joins_tables(
+    dom: &Dom,
+    before: Option<NodeId>,
+    run: &[NodeId],
+    order: &[NodeId],
+    after: Option<NodeId>,
+) -> bool {
+    let pairs = |blocks: &[NodeId]| -> Vec<(NodeId, NodeId)> {
+        let sequence: Vec<NodeId> = before
+            .into_iter()
+            .chain(blocks.iter().copied())
+            .chain(after)
+            .collect();
+        sequence
+            .windows(2)
+            .filter(|w| dom.name_is(w[0], &W::tbl()) && dom.name_is(w[1], &W::tbl()))
+            .map(|w| (w[0], w[1]))
+            .collect()
+    };
+    let now = pairs(run);
+    pairs(order).iter().any(|pair| !now.contains(pair))
+}
+
+/// `Some(false)` for a block that is wholly deleted, `Some(true)` for one
+/// wholly inserted and `None` for anything else; the blocks
+/// [`reorder_deleted_paragraphs_before_inserted`] trades. A table is
+/// whole-revised when every row's `w:trPr` carries the one kind and not
+/// the other and every paragraph in its cells is whole-revised the same
+/// way (a row marked deleted around unmarked text is no whole deletion);
+/// a block `w:sdt` when every block of its content is whole-revised the
+/// same way (#2553).
 fn whole_revision_kind(dom: &Dom, p: NodeId) -> Option<bool> {
+    if dom.name_is(p, &W::tbl()) {
+        let rows = dom.descendants(p, Some(&W::tr()));
+        let paragraphs = dom.descendants(p, Some(&W::p()));
+        let row_kinds = rows.iter().map(|&tr| {
+            let properties = dom.element(tr, &W::tr_pr())?;
+            let has = |rev: &XName| dom.element(properties, rev).is_some();
+            match (has(&W::ins()), has(&W::del())) {
+                (true, false) => Some(true),
+                (false, true) => Some(false),
+                _ => None,
+            }
+        });
+        let paragraph_kinds = paragraphs
+            .iter()
+            .map(|&cell_paragraph| whole_revision_kind(dom, cell_paragraph));
+        return if rows.is_empty() {
+            None
+        } else {
+            same_kind(row_kinds.chain(paragraph_kinds))
+        };
+    }
+    if dom.name_is(p, &W::sdt()) {
+        let content = dom.element(p, &W::sdt_content())?;
+        let blocks = dom.elements(content, None);
+        return same_kind(blocks.iter().map(|&b| whole_revision_kind(dom, b)));
+    }
     if !dom.name_is(p, &W::p()) {
         return None;
     }
@@ -339,6 +403,19 @@ fn whole_revision_kind(dom: &Dom, p: NodeId) -> Option<bool> {
     runs.iter()
         .all(|&r| run_covered_by(dom, r, p, &wrapper, &other))
         .then_some(mark_ins)
+}
+
+/// The one kind every item reads, `None` when one reads none, two
+/// disagree or there are no items.
+fn same_kind(kinds: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut found: Option<bool> = None;
+    for kind in kinds {
+        let kind = kind?;
+        if *found.get_or_insert(kind) != kind {
+            return None;
+        }
+    }
+    found
 }
 
 /// The first `w:ins` / `w:del` between the run `r` and its paragraph `p` is
