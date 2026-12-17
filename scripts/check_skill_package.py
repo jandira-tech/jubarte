@@ -260,6 +260,20 @@ def tree_entries(root: Path, read_all_within: int | None = None) -> list[Entry]:
             else:
                 raise ValueError(f"special file refused: {name}")
 
+    def open_within(folder: int | Path, depth: int, parts: tuple[str, ...]) -> int:
+        """The file at `parts`, opened through each parent re-entered and
+        checked in turn. The parents are left, innermost first, once the file
+        is open."""
+        if depth < len(parts):
+            with _entered(folder, parts[depth - 1], "/".join(parts[:depth]), directories[parts[:depth]]) as inner:
+                return open_within(inner, depth + 1, parts)
+        try:
+            return _open_file(folder, parts[-1])
+        except OSError as error:
+            if _is_link(folder, parts[-1]):
+                raise ValueError(f"symlink refused: {'/'.join(parts)}") from error
+            raise
+
     with _entered(None, root, "root", directories[()]) as top:
         # First pass: names and sizes only. The file count and the total text
         # to read are refused here, before any file is held in memory (#313).
@@ -280,19 +294,7 @@ def tree_entries(root: Path, read_all_within: int | None = None) -> list[Entry]:
         # (review of #315; CodeAnt on #319).
         for index, parts, identity in to_read:
             entry = entries[index]
-            # The parents are left, innermost first, once the file is open.
-            with contextlib.ExitStack() as parents:
-                folder = top
-                for depth in range(1, len(parts)):
-                    folder = parents.enter_context(
-                        _entered(folder, parts[depth - 1], "/".join(parts[:depth]), directories[parts[:depth]])
-                    )
-                try:
-                    descriptor = _open_file(folder, parts[-1])
-                except OSError as error:
-                    if _is_link(folder, parts[-1]):
-                        raise ValueError(f"symlink refused: {entry.name}") from error
-                    raise
+            descriptor = open_within(top, 1, parts)
             with os.fdopen(descriptor, "rb") as handle:
                 opened = os.fstat(handle.fileno())
                 if not stat.S_ISREG(opened.st_mode) or _identity(opened) != identity:
