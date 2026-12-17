@@ -178,7 +178,10 @@ const FOLDER_BUDGETS: &[(&str, u64)] = &[
     ("docs", 15 * MIB),
     ("release_info", 6 * MIB),
     ("examples", 5 * MIB),
-    ("scripts", 3 * MIB / 2),
+    // raised from 1.5 MiB for main's hash-pinned CI requirement locks
+    // (scripts/ci-*-requirements.txt, 0.1 MiB) and the benchmark profiler
+    // and numbering ledger with their tests (#2572, #2573)
+    ("scripts", 7 * MIB / 4),
     ("assets", 3 * MIB / 2),
     // the card bundle (document.html, 3.4 MiB) ships in the Python package
     ("jubarte-python", 11 * MIB / 2),
