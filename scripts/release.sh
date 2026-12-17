@@ -226,7 +226,7 @@ before|you|bench hygiene while scoring: one scoring job at a time; Word only thr
 11|auto|release.yml attached the five CLI binaries and the seven wheels; a partial wheel set never reaches PyPI under a final version|python3 scripts/check_release_artifacts.py dist/pypi --version @V@
 11|you|When a wheel job fails: fix the release jobs and rerun the workflow on the tag (a run that lost a wheel never becomes a public release), or consent explicitly with --local-publish --no-wait to the partial set|gh run rerun <run-id> --failed; scripts/release.sh @V@ <summaries> --local-publish --no-wait
 12|auto|Verify: every registry answers with the new version AND its summary|scripts/release.sh step 12 checks (crates.io, npm x2, PyPI, GitHub)
-12|auto|Each channel installs the way a user installs it: this machine's archive matches SHA256SUMS.txt and answers jubarte @V@; pip install jubarte-redlines==@V@ in a fresh uv environment reports engine @V@; npx -y jubarte-redlines@@V@ --version answers @V@; npm i jubarte-wasm@@V@ then require() loads — 0.13.0 never reached npm and no step said so; docs.rs only warns, since it lags|scripts/release.sh step 12 (archive_runs, pip_installs, npx_runs, npm_requires, docsrs_built)
+12|auto|Each channel installs the way a user installs it: this machine's archive matches SHA256SUMS.txt and answers jubarte @V@; pip install jubarte-redlines==@V@ in a fresh uv environment reports engine @V@; npx -y jubarte-redlines@@V@ --version answers @V@; npm ci of jubarte-wasm@@V@ pinned to its registry sha512 then require() loads — 0.13.0 never reached npm and no step said so; docs.rs only warns, since it lags|scripts/release.sh step 12 (archive_runs, pip_installs, npx_runs, npm_requires, docsrs_built)
 12|auto|The source plugin marketplace names v@V@'s archives with the digests SHA256SUMS.txt gives them, committed to main, so the one-line /plugin install … --marketplace jandira-tech/jubarte installs (#312)|scripts/pin_marketplace.py (release.sh step 12, after verify)
 12|auto|packaging/docker/requirements.txt locks jubarte-docx[mcp]==v@V@ and every dependency by SHA-256, committed to main with the marketplace pin, so the root Dockerfile builds this release with pip --require-hashes (OpenSSF Scorecard Pinned-Dependencies)|scripts/docker_lock.py (release.sh step 12, after verify)
 12|you|Read the v@V@ GitHub release page once, human eyes: seven CLI archives (each signed once keys/ holds a public key), seven engine wheels, one compatibility wheel, two sdists and one SHA256SUMS.txt attached; the notes lead with the github summary, carry the CHANGELOG section and the Full Changelog link — a binary that missed the workflow run cannot join this tag, the next patch ships it|gh release view v@V@ --web
@@ -401,7 +401,13 @@ crates_has()  { scripts/publish_crates.sh "$VER" --pending 2>/dev/null | tail -1
 # jubarte-docx is the engine's distribution, jubarte-redlines its shim
 # (jubarte-python/compat) and jubarte-mcp its MCP launcher
 # (jubarte-python/mcp); a release holds all three.
-pypi_dist_has() { curl -sf --max-time 15 "https://pypi.org/pypi/$1/json" | python3 -c 'import json, sys; sys.exit(sys.argv[1] not in json.load(sys.stdin)["releases"])' "$VER"; }
+# The listing is read whole, then handed to python3 as data: no download is
+# piped into an interpreter (Scorecard's Pinned-Dependencies, downloadThenRun).
+pypi_dist_has() {
+  local listing
+  listing=$(curl -sf --max-time 15 "https://pypi.org/pypi/$1/json") || return 1
+  python3 -c 'import json, sys; sys.exit(sys.argv[1] not in json.load(sys.stdin)["releases"])' "$VER" <<<"$listing"
+}
 pypi_has()    { pypi_dist_has jubarte-docx && pypi_dist_has jubarte-redlines && pypi_dist_has jubarte-mcp; }
 npm_has()     { [[ "$(npm view "jubarte-wasm@$VER" version 2>/dev/null)" = "$VER" ]]; }
 npm_cli_has() { [[ "$(npm view "jubarte-redlines@$VER" version 2>/dev/null)" = "$VER" ]]; }
@@ -1988,13 +1994,30 @@ npx_runs() {
   [[ "$rc" = 0 ]] || return 1
   answers_version "$got"
 }
-# `npm i jubarte-wasm@$VER` into an empty project, then require() it.
+# jubarte-wasm@$VER installed into an empty project, then require() it. The
+# install is pinned by hash: the registry's dist.integrity for $VER goes into
+# a package-lock.json, and `npm ci` refuses a tarball that does not match it
+# (Scorecard's Pinned-Dependencies counts a bare `npm i pkg@ver` as unpinned).
+# jubarte-wasm has no dependencies, so its one entry is the whole lock.
 npm_requires() {
-  local dir=dist/install-proof/npm rc=0
+  local dir=dist/install-proof/npm rc=0 dist_json
   rm -rf "$dir" && mkdir -p "$dir"
   (cd "$dir" \
-    && npm init -y >/dev/null 2>&1 \
-    && npm i --prefer-online --no-audit --no-fund --silent "jubarte-wasm@$VER" >/dev/null 2>&1 \
+    && dist_json=$(npm view --json "jubarte-wasm@$VER" dist 2>/dev/null) \
+    && VER="$VER" DIST="$dist_json" node -e '
+      const fs = require("fs");
+      const dist = JSON.parse(process.env.DIST), ver = process.env.VER;
+      if (!/^sha512-[A-Za-z0-9+/]+=*$/.test(dist.integrity || "") || !dist.tarball) process.exit(1);
+      const deps = { "jubarte-wasm": ver };
+      fs.writeFileSync("package.json", JSON.stringify({ name: "install-proof", version: "0.0.0", private: true, dependencies: deps }));
+      fs.writeFileSync("package-lock.json", JSON.stringify({
+        name: "install-proof", version: "0.0.0", lockfileVersion: 3, requires: true,
+        packages: {
+          "": { name: "install-proof", version: "0.0.0", dependencies: deps },
+          "node_modules/jubarte-wasm": { version: ver, resolved: dist.tarball, integrity: dist.integrity },
+        },
+      }));' \
+    && npm ci --prefer-online --no-audit --no-fund --silent >/dev/null 2>&1 \
     && VER="$VER" node -e '
       const w = require("jubarte-wasm");
       const v = JSON.parse(require("fs").readFileSync("node_modules/jubarte-wasm/package.json")).version;
@@ -2020,7 +2043,7 @@ check "GitHub     notes carry --github-summary" gh_note
 check "GitHub     $(host_archive || echo "no archive for $(uname -sm)") matches SHA256SUMS.txt and answers jubarte $VER" archive_runs
 check "PyPI       pip install jubarte-redlines==$VER (the shim, so jubarte-docx too) in a fresh environment: engine $VER" "eventually pip_installs"
 check "npm        npx jubarte-redlines@$VER --version answers $VER" "eventually npx_runs"
-check "npm        npm i jubarte-wasm@$VER, then require()" "eventually npm_requires"
+check "npm        npm ci jubarte-wasm@$VER (registry sha512), then require()" "eventually npm_requires"
 if docsrs_built; then
   step "ok — docs.rs   built jubarte $VER"
 else

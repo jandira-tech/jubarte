@@ -426,9 +426,12 @@ class Lessons0101(unittest.TestCase):
         # before the upload; v0.11.0's verify failed on a release that was
         # live. The project listing is purged on upload.
         lines = RELEASE_SH.read_text().splitlines()
-        probe = next(l for l in lines if l.startswith("pypi_dist_has()"))
+        probe = shell_functions("pypi_dist_has")
         self.assertNotIn("/$VER/json", probe)
         self.assertIn("pypi.org/pypi/$1/json", probe)
+        # Scorecard Pinned-Dependencies (downloadThenRun): the listing is read
+        # whole and handed over as data, never piped into an interpreter.
+        self.assertNotRegex(probe, r"curl[^\n]*\|\s*python")
         # A release holds the engine (jubarte-docx) and its shim (jubarte-redlines).
         both = next(l for l in lines if l.startswith("pypi_has()"))
         self.assertIn("pypi_dist_has jubarte-docx", both)
@@ -3570,9 +3573,17 @@ class InstallProofs(unittest.TestCase):
         self.assertEqual(listing, ["package.json"])
         self.assertFalse((self.tmp / "dist" / "install-proof").exists(), "the proof cleans up after itself")
 
-    NPM = ('npm() { case "$1" in init) echo "{}" > package.json ;; i) mkdir -p node_modules/jubarte-wasm\n'
-           '  printf \'{"name":"jubarte-wasm","version":"%s","main":"index.js"}\' "${GOT:-9.9.9}" > node_modules/jubarte-wasm/package.json\n'
-           '  echo "module.exports = { compareDocuments: ${FN:-() => 1} };" > node_modules/jubarte-wasm/index.js ;; esac; }')
+    # `npm view` answers the registry's dist for 9.9.9; `npm ci` installs only
+    # what a package-lock.json pins by integrity, as the real one does. A
+    # bare `npm i` is refused: the proof's install is the pinned one.
+    NPM = ('npm() { case "$1" in\n'
+           '  view) printf \'{"integrity":"%s","tarball":"https://registry.example/jubarte-wasm-9.9.9.tgz"}\' "${INTEGRITY-sha512-AAAA}" ;;\n'
+           '  ci) grep -q "\\"integrity\\":\\"${INTEGRITY-sha512-AAAA}\\"" package-lock.json || return 1\n'
+           '    grep -q "\\"jubarte-wasm\\":\\"9.9.9\\"" package.json || return 1\n'
+           '    mkdir -p node_modules/jubarte-wasm\n'
+           '    printf \'{"name":"jubarte-wasm","version":"%s","main":"index.js"}\' "${GOT:-9.9.9}" > node_modules/jubarte-wasm/package.json\n'
+           '    echo "module.exports = { compareDocuments: ${FN:-() => 1} };" > node_modules/jubarte-wasm/index.js ;;\n'
+           '  *) return 1 ;; esac; }')
 
     @unittest.skipUnless(shutil.which("node"), "node is not installed")
     def test_npm_installs_the_wasm_package_and_requires_it(self) -> None:
@@ -3582,6 +3593,18 @@ class InstallProofs(unittest.TestCase):
         self.assertNotEqual(self.run_fn("npm_requires", self.NPM, GOT="9.9.8").returncode, 0)
         self.assertNotEqual(self.run_fn("npm_requires", self.NPM, FN="1").returncode, 0)
         self.assertNotEqual(self.run_fn("npm_requires", "npm() { return 1; }").returncode, 0)
+
+    @unittest.skipUnless(shutil.which("node"), "node is not installed")
+    def test_npm_install_is_pinned_to_the_registry_integrity(self) -> None:
+        # Scorecard Pinned-Dependencies: the install goes through `npm ci`
+        # against a lock that carries the registry's sha512; a dist with no
+        # sha512 integrity installs nothing.
+        body = shell_functions("npm_requires")
+        self.assertIn("npm ci ", body)
+        self.assertNotRegex(body, r"npm i(nstall)? ")
+        for bad in ("", "sha1-AAAA", "sha512-not base64!"):
+            self.assertNotEqual(self.run_fn("npm_requires", self.NPM, INTEGRITY=bad).returncode, 0, bad)
+        self.assertFalse((self.tmp / "dist" / "install-proof").exists())
 
     def test_docs_rs_status(self) -> None:
         built = 'curl() { echo \'{"doc_status":true,"version":"9.9.9"}\'; }'
