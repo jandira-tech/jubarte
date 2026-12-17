@@ -330,9 +330,10 @@ impl JobGate {
             .map_err(|_| Error::Busy)?;
         let mut active = self.active.subscribe();
         let mut acquisition = Box::pin(self.running.clone().acquire_owned());
-        loop {
+        // Wait until the running slot is ours; every other wake loops.
+        let running = loop {
             let running_cancel = active.borrow_and_update().clone().unwrap_or_default();
-            let running = tokio::select! {
+            tokio::select! {
                 biased;
                 () = cancel.cancelled() => return Err(Error::Cancelled),
                 () = running_cancel.cancelled() => {
@@ -341,28 +342,28 @@ impl JobGate {
                     }
                     // The worker exited while this waiter was suspended.
                     // Its cancelled token no longer owns the running slot.
-                    continue;
                 }
                 changed = active.changed() => {
                     changed.expect("gate retains the status sender");
-                    continue;
                 }
-                permit = &mut acquisition => permit.expect("private semaphore is never closed"),
-            };
-            self.active.send_replace(Some(cancel.clone()));
-            let permit = JobPermit {
-                _admitted: admitted,
-                _running: running,
-                active: self.active.clone(),
-                cancel: cancel.clone(),
-            };
-            // A synchronous status wake can cancel during this same poll.
-            // Drop the fully constructed guard so status and both slots reset.
-            if cancel.is_cancelled() {
-                return Err(Error::Cancelled);
+                permit = &mut acquisition => {
+                    break permit.expect("private semaphore is never closed");
+                }
             }
-            return Ok(permit);
+        };
+        self.active.send_replace(Some(cancel.clone()));
+        let permit = JobPermit {
+            _admitted: admitted,
+            _running: running,
+            active: self.active.clone(),
+            cancel: cancel.clone(),
+        };
+        // A synchronous status wake can cancel during this same poll.
+        // Drop the fully constructed guard so status and both slots reset.
+        if cancel.is_cancelled() {
+            return Err(Error::Cancelled);
         }
+        Ok(permit)
     }
 }
 

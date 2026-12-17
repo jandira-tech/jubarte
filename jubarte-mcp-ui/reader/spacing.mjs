@@ -83,9 +83,10 @@ export function cellSpacingAttrs(text) {
   const assigned = new Set();
   const out = {};
   for (let at = 0; at < words.length;) {
+    // A word with no value after it ends the clause unfinished.
+    if (at + 1 >= words.length) return null;
     const word = words[at];
     const value = words[at + 1];
-    if (value === undefined) return null;
     const third = words[at + 2];
     const attr =
       word === "before" || word === "after"

@@ -1058,8 +1058,11 @@ pub enum Command {
         hide = true,
         bin_name = "jubarte edit template"
     )]
+    // `edit template` is `jubarte edit` to a host as well: parse_json reports
+    // all three edit spellings as command "edit" and tells them apart by
+    // `args.action`. Command is serialized only, never deserialized.
     #[serde(rename = "edit")]
-    EditTemplate(edit_template::TemplateDispatch),
+    EditTemplate(edit_template::TemplateDispatch), // NOSONAR: one public command name, action-tagged
     /// Compare documents: print the redline as the agent view, or write it with -o.
     #[command(
         visible_alias = "redline",

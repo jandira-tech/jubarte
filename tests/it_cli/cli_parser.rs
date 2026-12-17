@@ -2642,6 +2642,33 @@ fn review_09_no_file_action_plan_spelling_keeps_valid_legacy_grammar() {
     }
 }
 
+/// Sonar rust:S9347 flags the shared serialized name; it is the contract.
+/// Every spelling of `jubarte edit` reaches a host as command "edit", told
+/// apart by `args.action` (absent for the flag grammar).
+#[test]
+fn every_edit_spelling_serializes_as_the_one_edit_command() {
+    let cases: [(&[&str], Option<&str>); 3] = [
+        (
+            &["edit", "template", "f.docx", "-o", "plan.json"],
+            Some("template"),
+        ),
+        (
+            &["edit", "delete", "f.docx", "--at", "p0", "--whole-block", "--dry-run"],
+            Some("delete"),
+        ),
+        (
+            &["edit", "f.docx", "-p", "p0", "--content", "x", "--dry-run"],
+            None,
+        ),
+    ];
+    for (argv, action) in cases {
+        let result = parse(argv, &[]);
+        assert_eq!(result["exit_code"], 0, "{argv:?}: {result}");
+        assert_eq!(result["command"], "edit", "{argv:?}: {result}");
+        assert_eq!(result["args"]["action"].as_str(), action, "{argv:?}: {result}");
+    }
+}
+
 #[test]
 fn edit_template_help_names_the_public_route_and_preserves_legacy_filenames() {
     let help = Cli::try_parse_from(["jubarte", "edit", "template", "--help"])

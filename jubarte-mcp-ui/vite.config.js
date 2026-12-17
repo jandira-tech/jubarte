@@ -16,6 +16,13 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, "..");
 const outDir = join(repo, "jubarte-python/python/jubarte/ui");
+/** UTF-16 code-unit order: what `sort()` with no compare function does,
+ * spelled out so no reader takes it for a locale order. */
+function byCodeUnits(a, b) {
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
+}
+
 const version = JSON.parse(readFileSync(join(here, "package.json"), "utf8")).version;
 
 /**
@@ -99,7 +106,7 @@ function licenceBanner() {
       handler(html) {
         const sections = [readFileSync(join(repo, "NOTICE"), "utf8").trim()];
         const missing = [];
-        for (const dir of [...dirs].sort()) {
+        for (const dir of [...dirs].sort(byCodeUnits)) {
           const pkgFile = join(dir, "package.json");
           const pkg = existsSync(pkgFile) ? JSON.parse(readFileSync(pkgFile, "utf8")) : {};
           const name = pkg.name ? `${pkg.name}@${pkg.version}` : relative(here, dir);
@@ -107,7 +114,7 @@ function licenceBanner() {
           if (!text) missing.push(name);
           else sections.push(`=== ${name} (${pkg.license ?? "see text"}) ---\n${text}`);
         }
-        for (const file of readdirSync(join(here, "licenses")).sort()) {
+        for (const file of readdirSync(join(here, "licenses")).sort(byCodeUnits)) {
           sections.push(`=== ${file.replace(/\.txt$/, "")} ---\n${readFileSync(join(here, "licenses", file), "utf8").trim()}`);
         }
         if (missing.length) throw new Error(`bundled packages without a licence file: ${missing.join(", ")}`);

@@ -639,3 +639,10 @@ test('round 9: id-line spacing uses the engine\'s u32 stored-unit bounds', () =>
   assert.equal(cellSpacingAttrs('before 101 lines'), null);
   assert.equal(cellSpacingAttrs('line 200'), null);
 });
+
+test('a cell clause whose last word has no value is refused whole', () => {
+  // Sonar javascript:S3403: the end of the words is checked by index.
+  assert.equal(cellSpacingAttrs('before'), null);
+  assert.equal(cellSpacingAttrs('before 6pt after'), null);
+  assert.notEqual(cellSpacingAttrs('before 6pt'), null);
+});
