@@ -39,9 +39,9 @@ const object = (value) => value !== null && typeof value === "object" && !Array.
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const pixels = (value) => {
   if (typeof value === "number") return value * 96;
-  if (typeof value !== "string") return NaN;
+  if (typeof value !== "string") return Number.NaN;
   const match = value.trim().match(/^([+-]?(?:\d+(?:\.\d*)?|\.\d+))\s*(in|cm|mm|pt|px)?$/i);
-  return match ? Number(match[1]) * UNITS[(match[2] || "in").toLowerCase()] : NaN;
+  return match ? Number(match[1]) * UNITS[(match[2] || "in").toLowerCase()] : Number.NaN;
 };
 
 export function resolvePageGeometry(result = {}) {
@@ -106,10 +106,10 @@ export function resolvePageGeometry(result = {}) {
       else if (/^(portrait|landscape)$/i.test(clause)) orient(clause);
       // `margins top 0.5in, right 0.5in, …`: the engine names the first side
       // after the word, the others in their own clauses.
-      else if ((match = clause.match(/^margins?\s+(top|right|bottom|left)\s+(.+)$/i)))
+      else if ((match = clause.match(/^margins?\s+(top|right|bottom|left)\s+(\S.*|.)$/i)))
         margin(match[1].toLowerCase(), match[2]);
-      else if ((match = clause.match(/^margins?\s+(.+)$/i))) allMargins(match[1]);
-      else if ((match = clause.match(/^(top|right|bottom|left)(?:\s+margin)?\s+(.+)$/i)))
+      else if ((match = clause.match(/^margins?\s+(\S.*|.)$/i))) allMargins(match[1]);
+      else if ((match = clause.match(/^(top|right|bottom|left)(?:\s+margin)?\s+(\S.*|.)$/i)))
         margin(match[1].toLowerCase(), match[2]);
       else if (
         (match = clause.match(/^(?:line(?: and char)?|char) grid (\d+(?:\.\d+)?)pt$/i)) &&

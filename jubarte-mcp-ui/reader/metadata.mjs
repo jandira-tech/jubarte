@@ -26,6 +26,24 @@ const own = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 const FIRST_TABLE_ID = Symbol("firstTableId");
 const mapping = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const blank = (value) => value.replace(/[^\r\n]/g, " ");
+const POINT_TOKEN = /^((?:\d+(?:\.\d*)?|\.\d+))pt$/;
+/**
+ * A run style's `WORDS NNpt`: `[value, words, number]`, the shape
+ * `value.match(/^(.*?)\s+(NUMBER)pt$/)` gives, or null. Scanned from the end:
+ * the lazy prefix against `\s+` backtracks over every split. The words end
+ * where the whitespace before the last token starts, and hold no line break.
+ * @param {string} value
+ */
+function splitPointSize(value) {
+  let end = value.length;
+  while (end > 0 && !/\s/.test(value[end - 1])) end--;
+  const token = end > 0 ? POINT_TOKEN.exec(value.slice(end)) : null;
+  if (!token) return null;
+  let start = end;
+  while (start > 0 && /\s/.test(value[start - 1])) start--;
+  const words = value.slice(0, start);
+  return /[\n\r\u2028\u2029]/.test(words) ? null : [value, words, token[1]];
+}
 const STORY = "(?:footnotes|endnotes|header\\d+|footer\\d+)";
 const PARAGRAPH = `(?:${STORY}\\.)?p\\d+`;
 const KNOWN_HEADER_KEYS = new Set([
@@ -233,7 +251,7 @@ function parseClause(raw, context) {
     return { ...scopedBase, type: value };
   // A page break inserted or deleted with tracking: the tracked view still breaks there, as Word does
   // with markup shown (#131); the tags name its revision.
-  if ((match = value.match(/^page-break-(ins|del)\s+(.+)$/s))) {
+  if ((match = value.match(/^page-break-(ins|del)\s+(\S.*|.)$/s))) {
     return {
       ...scopedBase,
       type: "page-break",
@@ -242,7 +260,7 @@ function parseClause(raw, context) {
       tags: parseTags(match[2], scope?.story || story, warnings, range),
     };
   }
-  if ((match = value.match(/^(break-ins|break-del|fmt|rev)\s+(.+)$/s))) {
+  if ((match = value.match(/^(break-ins|break-del|fmt|rev)\s+(\S.*|.)$/s))) {
     return {
       ...scopedBase,
       type: match[1],
@@ -250,13 +268,13 @@ function parseClause(raw, context) {
       tags: parseTags(match[2], scope?.story || story, warnings, range),
     };
   }
-  if ((match = value.match(/^(comments|in)\s+(.+)$/s)))
+  if ((match = value.match(/^(comments|in)\s+(\S.*|.)$/s)))
     return {
       ...scopedBase,
       type: match[1],
       comments: parseCommentIds(match[2], warnings, range, scope?.story || story),
     };
-  if ((match = value.match(/^cells\s+(.+)$/s))) {
+  if ((match = value.match(/^cells\s+(\S.*|.)$/s))) {
     const cells = parseCellGroups(match[1]);
     if (cells) return { ...scopedBase, type: "cells", ...cells };
   }
@@ -268,7 +286,7 @@ function parseClause(raw, context) {
   if (spacing) return { ...scopedBase, type: "spacing", spacing };
   // A table line's cell group: `p8-p38 line 8.65pt exact size 9pt mark style`
   // (from_docx cell_spacings), the cells' spacing and their size.
-  if ((match = value.match(/^p(\d+)(?:-p(\d+))?\s+(.+)$/s))) {
+  if ((match = value.match(/^p(\d+)(?:-p(\d+))?\s+(\S.*|.)$/s))) {
     const taken = takeSpacing(match[3]);
     const size = taken.rest.match(new RegExp(`^size\\s+${NUM}pt(?:\\s+mark\\s+style)?$`));
     if (taken.spacing && (size || !taken.rest))
@@ -329,7 +347,7 @@ function parseClause(raw, context) {
         .map((id) => Number(id.split(".row")[1])),
     };
   }
-  if ((match = value.match(/^merged\s+(?:cells\s+)?(.+)$/s))) {
+  if ((match = value.match(/^merged\s+(?:cells\s+)?(\S.*|.)$/s))) {
     const merges = parseMerges(match[1]);
     if (merges) return { ...scopedBase, type: "merged", merges };
   }
@@ -461,7 +479,7 @@ export function parseDirective(raw, options = {}) {
     end: (options.offset || 0) + raw.length,
   };
   const inner = unwrapHtmlComment(raw);
-  const content = inner.replace(/\s*\r?\n\s*/g, " ");
+  const content = inner.replace(/\s+/g, (run) => (run.includes("\n") ? " " : run));
   const base = { raw, content: inner, range, start: range.start, end: range.end, clauses: [] };
   let match;
   if ((match = content.match(/^page\s+(\d+)\s+of\s+(\d+)$/i))) {
@@ -495,7 +513,7 @@ export function parseDirective(raw, options = {}) {
     let first = pieces.shift()?.trim() || "";
     let style = null;
     if (first && !looksLikeClause(first)) {
-      const styleMatch = first.match(/^("(?:[^"\\]|\\.)*"|\S+)(?:\s+([\s\S]*))?$/);
+      const styleMatch = first.match(/^("(?:[^"\\]|\\.)*"|\S+)(?:\s+(\S[\s\S]*|))?$/);
       if (styleMatch) {
         style = styleMatch[1].startsWith('"')
           ? decodeLabel(styleMatch[1].slice(1, -1))
@@ -532,12 +550,12 @@ export function parseDirective(raw, options = {}) {
       );
     return normalizeDirective(directive);
   }
-  match = content.match(/^t(\d+)(?:\s+([\s\S]*))?$/);
+  match = content.match(/^t(\d+)(?:\s+(\S[\s\S]*|))?$/);
   if (!match) return null;
   const pieces = splitClauses(match[2] || "");
   const first = pieces.shift()?.trim() || "";
   const dimensions = first.match(
-    /^(?:(left|center|right|justify)\s+)?(\d+)\s*[x×]\s*(\d+)(?:\s+([\s\S]*))?$/i,
+    /^(?:(left|center|right|justify)\s+)?(\d+)\s*[x×]\s*(\d+)(?:\s+(\S[\s\S]*|))?$/i,
   );
   const directive = {
     ...base,
@@ -973,7 +991,7 @@ function parseStyle(raw, key, warnings) {
     } else if ((match = value.match(/^all borders\s+((?:\d+(?:\.\d*)?|\.\d+))pt$/))) {
       style.borders = { allPt: Number(match[1]) };
       clause = { type: "borders", points: Number(match[1]) };
-    } else if ((match = value.match(/^(.*?)\s+((?:\d+(?:\.\d*)?|\.\d+))pt$/))) {
+    } else if ((match = splitPointSize(value))) {
       const fontWords = match[1].split(/\s+/);
       // `underline-double` names a w:u kind other than single; `dstrike` is the double strike (#96).
       const marks = fontWords.filter(

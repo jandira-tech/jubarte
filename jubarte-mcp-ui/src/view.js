@@ -162,7 +162,7 @@ function createColumn(column, prefix = "") {
   function fit() {
     const viewport = $("pages-mount").querySelector(".premirror-page-viewport");
     if (!viewport) return;
-    const width = parseFloat(viewport.style.width);
+    const width = Number.parseFloat(viewport.style.width);
     const available = $("pages-fit").clientWidth;
     if (!available || !width) return;
     const scale = Math.min(1, available / width);
@@ -170,7 +170,7 @@ function createColumn(column, prefix = "") {
     $("pages-mount").style.transformOrigin = "0 0";
     // A page narrower than its column sits in the middle of it (#314).
     $("pages-mount").style.left = `${Math.max(0, (available - width * scale) / 2)}px`;
-    $("pages-fit").style.height = `${parseFloat(viewport.style.minHeight) * scale}px`;
+    $("pages-fit").style.height = `${Number.parseFloat(viewport.style.minHeight) * scale}px`;
     alignColumns();
   }
 

@@ -1132,7 +1132,7 @@ function main(argv) {
 }
 
 /** A number of seconds as Rust's f64 parse reads one: no white space or hex. */
-const SECONDS = /^[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
+const SECONDS = /^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$/;
 /** The words Rust's parse reads as infinity or NaN, refused as not finite. */
 const NOT_FINITE = /^[+-]?(?:inf|infinity|nan)$/i;
 /** The longest delay a Node timer holds (2^31 - 1 ms, about 24.8 days). */

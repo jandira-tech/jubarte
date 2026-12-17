@@ -31,7 +31,12 @@ from pathlib import Path
 FN_DEF = re.compile(
     r"^(?P<indent>\s*)(?:pub(?:\([^)]*\))?\s+)?(?:const\s+)?(?:async\s+)?(?:unsafe\s+)?fn\s+(?P<name>\w+)"
 )
-IMPL = re.compile(r"^impl(?:<[^{]*?>)?\s+(?:(?P<trait>[\w:<>, ']+?)\s+for\s+)?(?:\w+::)*(?P<ty>[A-Za-z_]\w*)")
+# The type an `impl` line implements for: the last segment of the path
+# after `for` (a trait impl) or after the generics (an inherent impl).
+TYPE_PATH = re.compile(r"^(?:\w+::)*([A-Za-z_]\w*)")
+# What a trait's path and generics are written with: a trait holding any
+# other character (`&`, `(`) is read as the type itself.
+TRAIT = re.compile(r"[\w:<>, ']+")
 # Method names std and serde also use: a bare `.name(` with one of these is
 # never taken for a call to our method of that name.
 STD_METHODS = {
@@ -82,7 +87,7 @@ STD_METHODS = {
     "write",
 }
 # A refusal that names the id grammar: the mark of a parser outside ids.rs.
-ID_MESSAGE = re.compile(r'"[^"]*expected (?:pN|a (?:change|comment|paragraph|location) id|an id)[^"]*"')
+ID_PHRASE = re.compile(r"expected (?:pN|a (?:change|comment|paragraph|location) id|an id)")
 ID_WORD = re.compile(r"\b(?:p|r|c|t)\d+\b|\bWHERE\b|\bID\b|\bIDS\b")
 # The workspace split (T4) moved the engine into crates/<name>/src; the
 # facade keeps src/ (and src/bin/). Paths below are repository-relative.
@@ -140,6 +145,64 @@ def doc_above(lines: list[str], at: int) -> str:
     return " ".join(doc)
 
 
+def impl_type(line: str) -> str | None:
+    """The type an ``impl`` line opens, or None for any other line.
+
+    The generics close at a ``>`` before white space with no ``{`` inside,
+    the first that leaves a type after them; a trait is the text before the
+    first `` for `` that TRAIT spans whole. Read left to right, with no
+    pattern to backtrack.
+    """
+    if not line.startswith("impl"):
+        return None
+    if not line.startswith("<", 4):
+        return _impl_target(line[4:])
+    for close in range(5, len(line)):
+        if line[close] == "{":
+            return None
+        if line[close] == ">" and (ty := _impl_target(line[close + 1 :])) is not None:
+            return ty
+    return None
+
+
+def _impl_target(rest: str) -> str | None:
+    """The type named by `rest`, what follows ``impl`` and its generics."""
+    head = rest.lstrip()
+    if len(head) == len(rest):
+        return None
+    for gap in re.finditer(r"\s+", head):
+        trait = head[: gap.start()]
+        if not TRAIT.fullmatch(trait):
+            break
+        after = head[gap.end() :]
+        if after.startswith("for") and after[3:4].isspace():
+            if found := TYPE_PATH.match(after[3:].lstrip()):
+                return found.group(1)
+    found = TYPE_PATH.match(head)
+    return found.group(1) if found else None
+
+
+def id_messages(body: str) -> list[str]:
+    """Each quoted span ``"..."`` of `body` holding ID_PHRASE, left to right.
+
+    A span runs from a quote to the next one, as the scan of a string
+    literal does; one that holds no id refusal hands its closing quote on as
+    the next span's opening, and a match resumes after its own closing quote.
+    """
+    found = []
+    at = body.find('"')
+    while at >= 0:
+        close = body.find('"', at + 1)
+        if close < 0:
+            break
+        if ID_PHRASE.search(body, at + 1, close):
+            found.append(body[at : close + 1])
+            at = body.find('"', close + 1)
+        else:
+            at = close
+    return found
+
+
 def functions(root: Path) -> dict[str, Fn]:
     """Every top-level function and impl method of the non-test source."""
     found: dict[str, Fn] = {}
@@ -149,8 +212,8 @@ def functions(root: Path) -> dict[str, Fn]:
         impl: str | None = None
         starts: list[tuple[int, str, str | None]] = []
         for i, line in enumerate(lines):
-            if match := IMPL.match(line):
-                impl = match.group("ty")
+            if (ty := impl_type(line)) is not None:
+                impl = ty
             elif line.startswith("}"):
                 impl = None
             match = FN_DEF.match(line)
@@ -258,7 +321,7 @@ def parsers(fns: dict[str, Fn]) -> list[Fn]:
             returns = re.search(r"->\s*(?:Result|Option|bool)", fn.signature)
             if (first and returns) or fn.name.endswith("_de"):
                 out.append(fn)
-        elif ID_MESSAGE.search(fn.body):
+        elif id_messages(fn.body):
             out.append(fn)
     return sorted(out, key=lambda f: (f.file, f.key))
 
@@ -277,7 +340,7 @@ def messages(fn: Fn, root: Path) -> list[str]:
         cached = (stamp, dict(re.findall(r'pub const (\w+): &str = "([^"]*)";', ids.read_text(encoding="utf-8"))))
         _CONSTS_CACHE[ids] = cached
     consts = cached[1]
-    found = [m.strip('"') for m in ID_MESSAGE.findall(fn.body)]
+    found = [m.strip('"') for m in id_messages(fn.body)]
     found += [consts[c] for c in sorted(set(re.findall(r"\b([A-Z_]{6,})\b", fn.body)).intersection(consts))]
     return sorted(set(found))
 

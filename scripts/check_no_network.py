@@ -84,7 +84,7 @@ def tree_command(features: str) -> list[str]:
 
 # A crate line in `cargo tree --prefix none` (or the default prefix):
 # `name v1.2.3 ...`.
-CRATE = re.compile(r"^[\s│├└─|`\\-]*(?P<name>[A-Za-z0-9_-]+) v\d")
+CRATE = re.compile(r"^[\s│├└─|`\\-]*(?P<name>[A-Za-z0-9_][A-Za-z0-9_-]*) v\d")
 
 _CRATES = (
     r"(?:ureq|reqwest|hyper|self_update|curl|attohttpc|isahc|socket2|mio|minreq|tokio|smol|async_std|tungstenite|openssl|rustls)"

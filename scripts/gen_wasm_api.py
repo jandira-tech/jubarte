@@ -50,7 +50,9 @@ _KEPT_LINK_TARGET = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|#|/)", re.IGNORECASE)
 def clean_comment(raw: str) -> str:
     """Doc text: ``/**``/``*/`` delimiters and per-line ``*`` markers removed."""
     body = re.sub(r"^\s*/\*\*\s*", "", raw)
-    body = re.sub(r"\s*\*/\s*$", "", body)
+    closed = body.rstrip()
+    if closed.endswith("*/"):
+        body = closed[:-2].rstrip()
     lines = [re.sub(r"^\s*\*\s?", "", line) for line in body.splitlines()]
     return strip_relative_links(textwrap.dedent("\n".join(lines)).strip())
 

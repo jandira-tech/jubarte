@@ -8,6 +8,20 @@ import { createFootnoteAllocator, flattenLayoutBlocks } from "./footnote-layout.
 
 // A paragraph overrides its style per side. First-line and hanging form one
 // property: specifying either replaces the style's pair, including explicit zero.
+/** The run of `chars` that ends `text` ("" when none), scanned from the end
+ * so a long run costs one pass (a `[ \t]+$` search rescans from every
+ * start). */
+function trailingRun(text, chars) {
+  let at = text.length;
+  while (at > 0 && chars.includes(text[at - 1])) at--;
+  return text.slice(at);
+}
+
+/** `text` less the run of `chars` that ends it. */
+function withoutTrailing(text, chars) {
+  return text.slice(0, text.length - trailingRun(text, chars).length);
+}
+
 export function paragraphIndents(data) {
   const own = data?.paragraphProperties?.indents || {},
     style = data?.documentStyle?.indents || {};
@@ -341,7 +355,7 @@ export function composeWithTables(snapshot, runtime, input) {
       ...line.runs
         .filter((r) => r.text?.trim())
         .map((r) => {
-          const trail = rtl ? "" : r.text.match(/[ \t]+$/)?.[0] || "";
+          const trail = rtl ? "" : trailingRun(r.text, " \t");
           return r.x + (r.width || 0) - (trail ? glyphWidth(trail, r.font) : 0);
         }),
     );
@@ -664,7 +678,7 @@ export function composeWithTables(snapshot, runtime, input) {
         const spaces = line.runs.map((r, k) =>
           k > last
             ? 0
-            : ((k === last ? r.text.replace(/[ \u00a0]+$/, "") : r.text).match(/[ \u00a0]/g) || [])
+            : ((k === last ? withoutTrailing(r.text, " \u00a0") : r.text).match(/[ \u00a0]/g) || [])
                 .length,
         );
         const total = spaces.reduce((a, b) => a + b, 0);
@@ -1548,8 +1562,8 @@ const graphemes = (text) =>
  * word wider than the slot is cut by grapheme (b106: "(i" / "f "). */
 /** `indent` ({first, rest}, px): where the block's first line and its following lines begin,
  * so a line rebuilt here keeps the paragraph's indents (#72). */
-export function constrainLines(lines, w, lh, glyphWidth, indent = { first: 0, rest: 0 }) {
-  const at = (i) => Math.max(0, Math.min(w - 1, i === 0 ? indent.first || 0 : indent.rest || 0));
+export function constrainLines(lines, w, lh, glyphWidth, indent) {
+  const at = (i) => Math.max(0, Math.min(w - 1, (i === 0 ? indent?.first : indent?.rest) || 0));
   const space = (ch) => ch === " " || ch === "\t";
   // The composer leaves empty lines while it looks for room for a word wider than the
   // line, then forces it; in a block with text an empty line is only that (#67).
@@ -1559,7 +1573,7 @@ export function constrainLines(lines, w, lh, glyphWidth, indent = { first: 0, re
     // Judged on the composer's own widths: a sum of glyphs runs wider than a
     // kerned run, so the space alone must be what crosses the edge.
     const last = line.runs.at(-1),
-      trail = last?.text.match(/[ \t]+$/)?.[0] || "",
+      trail = last ? trailingRun(last.text, " \t") : "",
       hang = trail ? glyphWidth(trail, last.font) : 0;
     if (
       line.runs.every((r, i) => r.x + r.width - (i === line.runs.length - 1 ? hang : 0) <= w + 0.01)

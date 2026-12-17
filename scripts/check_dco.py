@@ -17,13 +17,34 @@ checked.
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 
 SEP = "\x1e"
 FIELD = "\x1f"
-TRAILER = re.compile(r"^Signed-off-by:\s*(.+?)\s*<([^<>\s]+)>\s*$", re.MULTILINE | re.IGNORECASE)
+TRAILER_KEY = "signed-off-by:"
+
+
+def trailers(body: str) -> list[tuple[str, str]]:
+    """The ``(name, mail)`` of each ``Signed-off-by: Name <mail>`` line.
+
+    The key is matched without regard to case; the mail is the last ``<...>``
+    on the line, holding no white space or angle bracket, with something
+    between the key and it. Read a line at a time, from both ends, so no
+    input backtracks.
+    """
+    found = []
+    for line in body.split("\n"):
+        if line[: len(TRAILER_KEY)].lower() != TRAILER_KEY:
+            continue
+        rest = line[len(TRAILER_KEY) :].rstrip()
+        opener = rest.rfind("<")
+        if not rest.endswith(">") or opener < 1:
+            continue
+        mail = rest[opener + 1 : -1]
+        if mail and not any(c.isspace() or c in "<>" for c in mail):
+            found.append((rest[:opener].strip(), mail))
+    return found
 
 
 def unsigned(log: str) -> list[str]:
@@ -43,7 +64,7 @@ def unsigned(log: str) -> list[str]:
             continue
         people = {author.lower(), committer.lower()}
         mails = {author_mail.lower(), committer_mail.lower()}
-        signed = any(name.lower() in people or mail.lower() in mails for name, mail in TRAILER.findall(body))
+        signed = any(name.lower() in people or mail.lower() in mails for name, mail in trailers(body))
         if not signed:
             subject = body.strip().splitlines()[0] if body.strip() else ""
             missing.append(f"{sha[:12]} {subject}")

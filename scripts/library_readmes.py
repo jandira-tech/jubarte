@@ -69,7 +69,7 @@ def repository_url(root: Path = ROOT) -> str:
     repo = workspace_package(root).get("repository")
     if not isinstance(repo, str) or not repo.startswith("https://github.com/"):
         raise SystemExit("error: [workspace.package] repository is not a https://github.com/ URL")
-    return re.sub(r"(\.git)?/*$", "", repo)
+    return repo.rstrip("/").removesuffix(".git")
 
 
 REPO = repository_url()

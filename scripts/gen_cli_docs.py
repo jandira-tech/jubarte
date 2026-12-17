@@ -177,7 +177,7 @@ def command_summaries(text: str) -> list[tuple[str, str]]:
             continue
         if not line.strip() or not line.startswith("  "):
             break
-        match = re.match(r"^  ([a-z][a-z0-9_-]*)\s{2,}(.*)$", line)
+        match = re.match(r"^  ([a-z][a-z0-9_-]*)\s{2,}(\S.*|)$", line)
         if match:
             rows.append((match.group(1), match.group(2).strip()))
         elif rows and line.startswith("    "):

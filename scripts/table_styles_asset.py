@@ -115,14 +115,34 @@ def sources(argv: list[str]) -> list[Path]:
     return [SOURCE, *(Path(a) for a in argv if Path(a) != SOURCE)]
 
 
+def table_styles(styles: str) -> list[str]:
+    """Each ``<w:style ...>...</w:style>`` whose opening tag names
+    ``w:type="table"``, in document order.
+
+    The opening tags are found first and each table one is closed at the
+    next ``</w:style>``: one pass, where a single pattern holding the type
+    between two ``[^>]*`` backtracks over every split of the tag.
+    """
+    found: list[str] = []
+    resume = 0
+    for tag in re.finditer(r"<w:style ([^>]*)>", styles):
+        if tag.start() < resume or 'w:type="table"' not in tag.group(1):
+            continue
+        close = styles.find("</w:style>", tag.end())
+        if close < 0:
+            continue
+        resume = close + len("</w:style>")
+        found.append(styles[tag.start() : resume])
+    return found
+
+
 def main() -> None:
     families: dict[str, dict[str, str]] = {}
     for source in sources(sys.argv[1:]):
         package = zipfile.ZipFile(source)
         colours = theme(package)
         styles = package.read("word/styles.xml").decode()
-        for match in re.finditer(r'<w:style [^>]*w:type="table"[^>]*>.*?</w:style>', styles, re.S):
-            style = match.group(0)
+        for style in table_styles(styles):
             found_id = re.search(r'w:styleId="([^"]+)"', style)
             if found_id is None:
                 raise ValueError("a table style has no w:styleId")

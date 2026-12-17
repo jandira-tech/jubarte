@@ -234,10 +234,17 @@ function textMap(raw, value, start) {
   }
   return aligned;
 }
+/** `value` without the C0 controls and spaces (U+0000..U+0020) at either
+ * end, as a URL parser strips them. */
+function trimC0(value) {
+  let start = 0;
+  let end = value.length;
+  while (start < end && value.charCodeAt(start) <= 0x20) start++;
+  while (end > start && value.charCodeAt(end - 1) <= 0x20) end--;
+  return value.slice(start, end);
+}
 const safeUrl = (value) => {
-  const url = String(value ?? "")
-    .replace(/^[\u0000-\u0020]+|[\u0000-\u0020]+$/g, "")
-    .replace(/[\t\r\n]/g, "");
+  const url = trimC0(String(value ?? "")).replace(/[\t\r\n]/g, "");
   return /^(?:https?:|mailto:|#)/i.test(url) || /^(?![a-z][a-z\d+.-]*:)[^\s]+$/i.test(url)
     ? url
     : "";
@@ -407,7 +414,10 @@ export function projectDialect(tree, critic, document) {
     const result = [];
     const map = textMap(raw, value, offset(node));
     let cursor = 0;
-    for (let i = 0; i < value.length; i++) {
+    // A matched span resumes the scan after its closing delimiter: `i = j`
+    // and the loop's own step land on j + 1.
+    let i = -1;
+    while (++i < value.length) {
       const delim = value[i];
       if (delim !== "^" && delim !== "~") continue;
       if (i > 0 && /[\p{L}\p{N}_]/u.test(value[i - 1])) continue;

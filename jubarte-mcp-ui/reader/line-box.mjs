@@ -253,7 +253,7 @@ export function lineBox(family, sizePt, { line, rule = "auto" } = {}, measure = 
  * @returns {{ascent: number, descent: number}|null}
  */
 export function fontBox(font) {
-  const match = /(\d+(?:\.\d+)?)px\s+(.+)$/.exec(String(font ?? ""));
+  const match = /(?<!\d)(\d+(?:\.\d+)?)px\s+(\S.*|.)$/.exec(String(font ?? ""));
   if (!match) return null;
   const size = Number(match[1]);
   const face = metrics[faceFor(match[2]).bundled];

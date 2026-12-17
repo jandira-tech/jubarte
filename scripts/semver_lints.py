@@ -48,7 +48,7 @@ def installed_version() -> str:
         print("semver_lints: cargo-semver-checks is not installed "
               "(cargo install --locked cargo-semver-checks)", file=sys.stderr)
         raise SystemExit(2) from None
-    m = re.search(r"(\d+\.\d+\.\d+)", out)
+    m = re.search(r"(?<!\d)(\d+\.\d+\.\d+)", out)
     if m is None:
         raise SystemExit(f"semver_lints: cannot read the cargo-semver-checks version from {out!r}")
     return m.group(1)

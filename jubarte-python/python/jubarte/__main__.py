@@ -1691,7 +1691,7 @@ def build_parser() -> SharedParser:
 
 #: A number of seconds as Rust's ``f64`` parse reads one (the binary's
 #: ``JUBARTE_TIMEOUT``): no white space, underscores or hex.
-_SECONDS = re.compile(r"[+-]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
+_SECONDS = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?")
 #: The words Rust's parse reads as infinity or NaN, refused as not finite.
 _NOT_FINITE = re.compile(r"[+-]?(?:inf|infinity|nan)", re.IGNORECASE)
 
