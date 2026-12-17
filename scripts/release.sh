@@ -2071,7 +2071,7 @@ python3 scripts/pin_marketplace.py "$pin_dir" --version "$VER" \
 # The root Dockerfile installs packaging/docker/requirements.txt with
 # --require-hashes (OpenSSF Scorecard Pinned-Dependencies). Its lock can name
 # only a release PyPI already serves, so it moves here, with the marketplace.
-uv run -q --no-project --python 3.12 python scripts/docker_lock.py "$VER" >/dev/null \
+uv run -q --no-build --no-project --python 3.12 python scripts/docker_lock.py "$VER" >/dev/null \
   || die "packaging/docker/requirements.txt was not locked to jubarte-docx[mcp]==$VER (scripts/docker_lock.py)"
 # Commits the pin when the working tree changed it, and pushes while
 # origin's main lacks it. A rerun after a push that failed finds the
@@ -2088,7 +2088,7 @@ publish_marketplace_pin() {
   fi
   if ! git diff --quiet HEAD -- "${pinned[@]}"; then
     local f
-    for f in "${pinned[@]}"; do [ ! -e "$f" ] || git add "$f"; done
+    for f in "${pinned[@]}"; do [[ ! -e "$f" ]] || git add "$f"; done
     git commit -q -m "chore(release): pin the plugin marketplace and the Docker lock to $TAG"
   fi
   push_main "release/$TAG-marketplace" "chore(release): pin the plugin marketplace and the Docker lock to $TAG" \
