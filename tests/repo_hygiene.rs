@@ -305,7 +305,14 @@ fn stored_sizes_in(dir: &Path) -> Result<Option<BTreeMap<String, u64>>, String> 
     if !out.status.success() {
         return Err(format!("git cat-file exited with {}", out.status));
     }
-    let stdout = String::from_utf8_lossy(&out.stdout);
+    pair_sizes(entries, &String::from_utf8_lossy(&out.stdout)).map(Some)
+}
+
+/// Pairs each `(name, object)` entry with git cat-file's answer for it.
+fn pair_sizes(
+    entries: Vec<(String, String)>,
+    stdout: &str,
+) -> Result<BTreeMap<String, u64>, String> {
     let lines: Vec<&str> = stdout.lines().collect();
     if lines.len() != entries.len() {
         return Err(format!(
@@ -317,20 +324,48 @@ fn stored_sizes_in(dir: &Path) -> Result<Option<BTreeMap<String, u64>>, String> 
     entries
         .into_iter()
         .zip(lines)
-        .map(|((name, _), line)| {
+        .map(|((name, object), line)| {
             // "<object> <size>", or "<object> missing" for an absent blob.
-            let size = line
-                .rsplit_once(' ')
-                .and_then(|(_, size)| size.parse().ok())
+            let (answered, size) = line
+                .split_once(' ')
                 .ok_or_else(|| format!("no stored size for {name}: {line}"))?;
+            if answered != object {
+                return Err(format!(
+                    "git cat-file answered {answered} where {name} is {object}"
+                ));
+            }
+            let size = size
+                .parse()
+                .map_err(|_| format!("no stored size for {name}: {line}"))?;
             Ok((name, size))
         })
-        .collect::<Result<_, String>>()
-        .map(Some)
+        .collect()
 }
 
 /// The sizes of an index whose blobs exist, and an error, never a skip,
 /// for an index entry whose blob is missing from the object store.
+#[test]
+fn each_size_is_taken_from_the_line_naming_its_object() {
+    // CodeRabbit on arthrod/jubarte#444: git cat-file's answers were paired
+    // with the files by position alone. A line that names another object
+    // than the one asked for is an error, not that file's size.
+    let entries = || {
+        vec![
+            ("a.txt".to_owned(), "aaaa".to_owned()),
+            ("b.txt".to_owned(), "bbbb".to_owned()),
+        ]
+    };
+    let sizes = pair_sizes(entries(), "aaaa 12\nbbbb 34\n").expect("paired");
+    assert_eq!(sizes.get("a.txt"), Some(&12));
+    assert_eq!(sizes.get("b.txt"), Some(&34));
+    let swapped = pair_sizes(entries(), "bbbb 34\naaaa 12\n").unwrap_err();
+    assert!(swapped.contains("a.txt"), "{swapped}");
+    let missing = pair_sizes(entries(), "aaaa 12\nbbbb missing\n").unwrap_err();
+    assert!(missing.contains("no stored size for b.txt"), "{missing}");
+    let short = pair_sizes(entries(), "aaaa 12\n").unwrap_err();
+    assert!(short.contains("answered 1 of 2"), "{short}");
+}
+
 #[test]
 fn a_failed_blob_query_is_an_error_not_a_skip() {
     let dir = tempfile::tempdir().expect("temporary directory");
