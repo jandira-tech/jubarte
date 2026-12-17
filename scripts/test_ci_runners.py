@@ -101,6 +101,18 @@ class Runners(unittest.TestCase):
             with self.subTest(workflow=path.name):
                 self.assertNotIn("(vars.LINUX_RUNNER || 'self-hosted')", text)
 
+    def test_codspeed_wall_time_runs_only_where_its_macro_runner_serves(self) -> None:
+        # CodSpeed's macro runners serve jandira-tech alone: a fork's run
+        # would queue forever. Simulation takes the switch above and the
+        # same steps (CodeAnt and test_ci_runners on arthrod/jubarte#444).
+        jobs_ = yaml.safe_load((ROOT / ".github/workflows/codspeed.yml").read_text())["jobs"]
+        walltime, simulation = jobs_["walltime"], jobs_["benchmarks"]
+        self.assertEqual(walltime["runs-on"], "codspeed-macro")
+        self.assertIn("github.repository == 'jandira-tech/jubarte'", walltime["if"])
+        self.assertEqual(simulation["runs-on"], SWITCH)
+        self.assertEqual((walltime["env"]["MODE"], simulation["env"]["MODE"]), ("walltime", "simulation"))
+        self.assertEqual(walltime["steps"], simulation["steps"])
+
     def test_the_release_never_runs_on_a_self_hosted_runner(self) -> None:
         # The trusted publishers' ID tokens and the GitHub release's write
         # token are minted only on fresh GitHub-hosted runners (#333).
@@ -109,9 +121,7 @@ class Runners(unittest.TestCase):
             with self.subTest(job=name):
                 found = runners(job, workflow)
                 self.assertFalse(any("LINUX_RUNNER" in r or "self-hosted" in r for r in found), found)
-                self.assertFalse(
-                    any(s.get("uses") == "./.github/actions/mbx" for s in job.get("steps", [])), name
-                )
+                self.assertFalse(any(s.get("uses") == "./.github/actions/mbx" for s in job.get("steps", [])), name)
 
     def test_the_test_matrix_keeps_a_switched_linux_leg(self) -> None:
         ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())

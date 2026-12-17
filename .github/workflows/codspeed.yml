@@ -6,11 +6,14 @@ name: CodSpeed
 
 # The criterion benches (benches/*.rs) measured by CodSpeed on every pull
 # request and on main, which records the baseline pull requests compare
-# against. Two instruments: CPU simulation (deterministic instruction
-# counts, flame graphs) on the Linux runner ci.yml picks (a fork's pull
-# request always on GitHub-hosted ubuntu-latest, otherwise vars.LINUX_RUNNER,
-# else the self-hosted pool), and wall time on CodSpeed's bare-metal macro
-# runner. Actions are pinned to commit SHAs as in ci.yml.
+# against. Two instruments, one job each with the same steps: CPU
+# simulation (deterministic instruction counts, flame graphs) on the Linux
+# runner ci.yml picks (a fork's pull request always on GitHub-hosted
+# ubuntu-latest, otherwise vars.LINUX_RUNNER, else the self-hosted pool),
+# and wall time on CodSpeed's bare-metal macro runner, which serves
+# jandira-tech alone: a fork's copy of this workflow measures simulation
+# only, instead of queueing for a runner that never comes. Actions are
+# pinned to commit SHAs as in ci.yml.
 
 on:
   push:
@@ -33,20 +36,15 @@ env:
 jobs:
   benchmarks:
     if: github.event.action != 'closed'
-    name: benchmarks (${{ matrix.mode }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # The macro runners serve jandira-tech alone: a fork's copy of this
-        # workflow measures simulation only, instead of queueing for a runner
-        # that never comes.
-        mode: ${{ fromJSON(github.repository == 'jandira-tech/jubarte' && '["simulation", "walltime"]' || '["simulation"]') }}
-    runs-on: ${{ matrix.mode == 'walltime' && 'codspeed-macro' || (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') }}
+    name: benchmarks (simulation)
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
+    env:
+      MODE: simulation
     permissions:
       contents: read
       # OIDC authentication with CodSpeed: no token secret.
       id-token: write
-    steps:
+    steps: &bench-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -64,14 +62,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          key: codspeed-${{ matrix.mode }}
+          key: codspeed-${{ env.MODE }}
       - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # pinned 2026-10-01
         with:
           tool: cargo-codspeed
       - name: build the benches
-        run: cargo codspeed build -m ${{ matrix.mode }}
+        run: cargo codspeed build -m "$MODE"
       - name: run the benches
         uses: CodSpeedHQ/action@b1f28b5eccf7cb5bfe6a2a89cb3053eb67f1150c # v5.8.0
         with:
-          mode: ${{ matrix.mode }}
+          mode: ${{ env.MODE }}
           run: cargo codspeed run
+
+  walltime:
+    if: github.event.action != 'closed' && github.repository == 'jandira-tech/jubarte'
+    name: benchmarks (walltime)
+    runs-on: codspeed-macro
+    env:
+      MODE: walltime
+    permissions:
+      contents: read
+      id-token: write
+    steps: *bench-steps
