@@ -463,7 +463,6 @@ dependencies = [
  "sha1",
  "sha2",
  "unicode-properties",
- "unicode-segmentation",
 ]
 
 [[package]]
@@ -508,13 +507,11 @@ dependencies = [
  "jubarte-render",
  "pulldown-cmark",
  "quick-xml 0.42.0",
- "regex",
  "serde",
  "serde_json",
  "sha2",
  "similar",
  "unicode-properties",
- "unicode-segmentation",
  "zip",
 ]
 
