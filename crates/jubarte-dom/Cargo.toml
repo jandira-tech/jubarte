@@ -47,7 +47,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 unicode-properties = { workspace = true }
-unicode-segmentation = { workspace = true }
 
 # wasm32-unknown-unknown has no clock in std: `SystemTime::now` panics. The
 # host's `Date` dates new comments and DATE/TIME fields there instead.

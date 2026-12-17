@@ -5,3 +5,6 @@
 # traversal (GHSA-ph9p-34f9-6g65); 0.2.7 (GHSA-7c78-jf6q-g5cm fixed) keeps the tmpNameSync it calls.
 overrides:
   tmp: 0.2.7
+  # zod 3.x has no fix for GHSA-mrhx-c7xc-m3w5 (memory exhaustion on oversized
+  # constrained collections); 4.6.6 fixes it, and zod 4 still serves mcpb's v3 API.
+  zod: 4.6.7

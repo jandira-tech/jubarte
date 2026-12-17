@@ -27,6 +27,15 @@ or PNG — from Rust, Python, Node/browser, or the CLI.
 [![license](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](./LICENSE)
 [![Socket Badge](https://badge.socket.dev/cargo/package/jubarte/0.21.0)](https://socket.dev/cargo/package/jubarte/)
 [![mcprush](https://img.shields.io/endpoint?url=https%3A%2F%2Fmcprush.com%2Fbadge%2Fjubarte-mcp%2Fshields.json)](https://mcprush.com/to/jubarte-mcp?ref=badge)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/jandira-tech/jubarte/badge)](https://scorecard.dev/viewer/?uri=github.com/jandira-tech/jubarte)
+[![CodeQL](https://github.com/jandira-tech/jubarte/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/jandira-tech/jubarte/security/code-scanning)
+[![Security audit](https://github.com/jandira-tech/jubarte/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/jandira-tech/jubarte/actions/workflows/security.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=jandira-tech_jubarte-redlines&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=jandira-tech_jubarte-redlines)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=jandira-tech_jubarte-redlines&metric=security_rating)](https://sonarcloud.io/summary/overall?id=jandira-tech_jubarte-redlines)
+[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=jandira-tech_jubarte-redlines&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=jandira-tech_jubarte-redlines)
+[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=jandira-tech_jubarte-redlines&metric=sqale_rating)](https://sonarcloud.io/summary/overall?id=jandira-tech_jubarte-redlines)
+[![SLSA 2](https://slsa.dev/images/gh-badge-level2.svg)](https://slsa.dev/spec/v1.0/levels#build-l2)
+[![CodeRabbit Reviews](https://img.shields.io/coderabbit/prs/github/jandira-tech/jubarte?labelColor=171717&color=FF570A&label=CodeRabbit+Reviews)](https://coderabbit.ai)
 
 
 Jubarte is an in-process DOCX engine for applications that need Microsoft
