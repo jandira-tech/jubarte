@@ -24,12 +24,12 @@ def box(text, top, *, page=1, left=72.0, right=200.0, bottom=None):
 def summarize(monkeypatch, capsys):
     # ytable.lines is our external-process adapter. No upstream fake exists;
     # replace only extraction, keeping the real grouping and report generation.
-    import summary
+    from summary import main
 
     def run(boxes):
-        monkeypatch.setattr(summary, "lines", lambda _pdf: boxes)
-        monkeypatch.setattr(summary.sys, "argv", ["summary.py", "fixture.pdf"])
-        summary.main()
+        monkeypatch.setattr("summary.lines", lambda _pdf: boxes)
+        monkeypatch.setattr("summary.sys.argv", ["summary.py", "fixture.pdf"])
+        main()
         return capsys.readouterr().out
 
     return run
@@ -218,11 +218,11 @@ def test_excluded_middle_line_does_not_create_double_pitch():
 
 
 def test_closest_baseline_wins_when_two_visual_lines_overlap():
-    import summary
+    from summary import visual_lines
 
     # A and B share horizontal space, so they are distinct lines. C could
     # join either; its bottom (a baseline proxy) is nearer B's.
-    grouped = summary.visual_lines(
+    grouped = visual_lines(
         [
             box("A", 100, right=150),
             box("B", 104, left=100, right=380),
@@ -233,11 +233,11 @@ def test_closest_baseline_wins_when_two_visual_lines_overlap():
 
 
 def test_review_stale_baseline_case_groups_by_nearest_bottom():
-    import summary
+    from summary import visual_lines
 
     # The #111 round-2 review's case: A2 (bottom 122.0) is 1.48 from B's bottom
     # and 8.52 from A's, so it joins B, not A; C then joins B too.
-    grouped = summary.visual_lines(
+    grouped = visual_lines(
         [
             {"page": 1, "text": "A", "xMin": 72, "xMax": 200, "yMin": 100, "yMax": 113.48},
             {"page": 1, "text": "B", "xMin": 72, "xMax": 200, "yMin": 110, "yMax": 123.48},

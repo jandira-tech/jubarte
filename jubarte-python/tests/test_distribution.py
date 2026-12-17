@@ -23,9 +23,9 @@ DIST = "jubarte-docx"
 
 
 def test_imports_jubarte_with_compare_documents():
-    import jubarte
+    from jubarte import compare_documents
 
-    assert callable(jubarte.compare_documents)
+    assert callable(compare_documents)
 
 
 def test_the_native_module_lives_under_jubarte():

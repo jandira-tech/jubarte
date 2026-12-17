@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Iterator
+import contextlib
 from dataclasses import dataclass
 import json
 from pathlib import Path, PureWindowsPath
@@ -177,9 +179,15 @@ def _enter(parent: int | Path | None, name: str | Path, label: str, identity: tu
     return descriptor
 
 
-def _leave(folder: int | Path) -> None:
-    if isinstance(folder, int):
-        os.close(folder)
+@contextlib.contextmanager
+def _entered(parent: int | Path | None, name: str | Path, label: str, identity: tuple[int, int]) -> Iterator[int | Path]:
+    """`_enter`, closing the directory's descriptor (where it has one) on the way out."""
+    folder = _enter(parent, name, label, identity)
+    try:
+        yield folder
+    finally:
+        if isinstance(folder, int):
+            os.close(folder)
 
 
 def _children(folder: int | Path) -> list[tuple[str, os.stat_result]]:
@@ -237,11 +245,8 @@ def tree_entries(root: Path, read_all_within: int | None = None) -> list[Entry]:
             if stat.S_ISDIR(mode):
                 directories[parts] = _identity(status)
                 entries.append(Entry(name, 0, "directory"))
-                inner = _enter(folder, child, name, directories[parts])
-                try:
+                with _entered(folder, child, name, directories[parts]) as inner:
                     visit(inner, parts)
-                finally:
-                    _leave(inner)
             elif stat.S_ISREG(mode):
                 size = status.st_size
                 text = name == "SKILL.md" or name.startswith("references/") or name.lower().endswith(".json")
@@ -255,8 +260,7 @@ def tree_entries(root: Path, read_all_within: int | None = None) -> list[Entry]:
             else:
                 raise ValueError(f"special file refused: {name}")
 
-    top = _enter(None, root, "root", directories[()])
-    try:
+    with _entered(None, root, "root", directories[()]) as top:
         # First pass: names and sizes only. The file count and the total text
         # to read are refused here, before any file is held in memory (#313).
         visit(top, ())
@@ -276,21 +280,19 @@ def tree_entries(root: Path, read_all_within: int | None = None) -> list[Entry]:
         # (review of #315; CodeAnt on #319).
         for index, parts, identity in to_read:
             entry = entries[index]
-            held: list[int | Path] = []
-            try:
+            # The parents are left, innermost first, once the file is open.
+            with contextlib.ExitStack() as parents:
                 folder = top
                 for depth in range(1, len(parts)):
-                    folder = _enter(folder, parts[depth - 1], "/".join(parts[:depth]), directories[parts[:depth]])
-                    held.append(folder)
+                    folder = parents.enter_context(
+                        _entered(folder, parts[depth - 1], "/".join(parts[:depth]), directories[parts[:depth]])
+                    )
                 try:
                     descriptor = _open_file(folder, parts[-1])
                 except OSError as error:
                     if _is_link(folder, parts[-1]):
                         raise ValueError(f"symlink refused: {entry.name}") from error
                     raise
-            finally:
-                for folder in reversed(held):
-                    _leave(folder)
             with os.fdopen(descriptor, "rb") as handle:
                 opened = os.fstat(handle.fileno())
                 if not stat.S_ISREG(opened.st_mode) or _identity(opened) != identity:
@@ -299,8 +301,6 @@ def tree_entries(root: Path, read_all_within: int | None = None) -> list[Entry]:
             if len(content) != entry.size:
                 raise ValueError(f"{entry.name} changed size while checked: {entry.size} -> {len(content)}+")
             entries[index] = Entry(entry.name, entry.size, content=content)
-    finally:
-        _leave(top)
     return entries
 
 

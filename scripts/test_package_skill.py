@@ -276,8 +276,8 @@ def test_integration_failed_staging_leaves_no_archive_or_wrapper(tmp_path, monke
     # Review of #293 (gitar-bot): a failed wrapper stage publishes nothing.
     from pathlib import Path
 
-    import package_skill
     from gen_market_manifests import ROOT, row_names, version_at
+    from package_skill import check_tree, package
 
     binary = tmp_path / "native"
     binary.write_bytes(native_header("macos-aarch64"))
@@ -285,7 +285,7 @@ def test_integration_failed_staging_leaves_no_archive_or_wrapper(tmp_path, monke
     out.mkdir()
     (out / row_names(version_at(ROOT), "slim", "macos-aarch64")[1]).write_bytes(b"bundle bytes")
     calls = []
-    real = package_skill.check_tree
+    real = check_tree
 
     def fail_second(*args, **kwargs):
         calls.append(args)
@@ -293,9 +293,9 @@ def test_integration_failed_staging_leaves_no_archive_or_wrapper(tmp_path, monke
             raise ValueError("staged tree refused")
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(package_skill, "check_tree", fail_second)
+    monkeypatch.setattr("package_skill.check_tree", fail_second)
     with pytest.raises(ValueError, match="staged tree refused"):
-        package_skill.package(Path(ROOT), "slim", "macos-aarch64", binary, out, tmp_path / "market", tmp_path / "desktop")
+        package(Path(ROOT), "slim", "macos-aarch64", binary, out, tmp_path / "market", tmp_path / "desktop")
     assert sorted(p.name for p in out.iterdir()) == [row_names(version_at(ROOT), "slim", "macos-aarch64")[1]]
     assert not (tmp_path / "market").exists() and not (tmp_path / "desktop").exists()
 

@@ -117,7 +117,7 @@ function resolvePolicies(input: LayoutInput): ResolvedPolicies {
 // -----------------------------------------------------------------------------
 
 function readWidthFromPrepared(prepared: unknown): number | null {
-  if (prepared && typeof prepared === "object" && prepared !== null && "widthPx" in prepared) {
+  if (prepared && typeof prepared === "object" && "widthPx" in prepared) {
     const w = (prepared as { widthPx: unknown }).widthPx;
     if (typeof w === "number" && Number.isFinite(w)) return w;
   }

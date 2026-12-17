@@ -10,6 +10,7 @@ Local integration changes:
 - Composer breaks each line of a block at the width of its own slot (the band at that line's y), not the first line's, so first-line and hanging obstacles narrow only their lines.
 - Composer treats a soft hyphen (U+00AD) as a break opportunity, taken only when the hyphen drawn there still fits the line.
 - Composer's word-boundary repair treats no-break characters (U+00A0, U+202F, U+2007, U+2011, U+2060, U+FEFF) as binding, so no line ends at one across a run boundary, and never empties a line.
+- Composer's readWidthFromPrepared drops a redundant `prepared !== null` test: the truthiness test before it already excludes null.
 - Other runtime source retained from the pinned arthrod commit.
 
 Pretext is patched (jubarte-mcp-ui/patches/@chenglou__pretext@0.0.5.patch, applied by pnpm): its measuring canvas sets fontKerning = 'none', so text is measured as the page draws it (#94).

@@ -17,9 +17,8 @@ import io
 import json
 import sys
 import tempfile
-import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
@@ -46,9 +45,9 @@ class ConvertRevisionModeTests(unittest.TestCase):
                 Path(argv[argv.index("--out") + 1]).write_text(
                     json.dumps([{"stem": "sample", "jaccard": 0.75}])
                 )
-            return mock.Mock(returncode=0)
+            return unittest.mock.Mock(returncode=0)
 
-        with mock.patch.object(cs.subprocess, "run", side_effect=run) as invoked:
+        with unittest.mock.patch.object(cs.subprocess, "run", side_effect=run) as invoked:
             scores, failed = cs.convert_and_score(
                 [job], jubarte=Path("jubarte"), scorer=Path("scorer"), workers=1
             )
@@ -284,27 +283,27 @@ class MainOutputTests(unittest.TestCase):
     def _main(self, *extra: str, rows=None, discover76=None, discover398=None) -> int:
         rows = [self.row] if rows is None else rows
         # One `with` per patch: the parenthesised form needs Python 3.10.
-        with mock.patch.object(
+        with unittest.mock.patch.object(
             cs, "discover_76_or_skip", return_value=discover76 or ([self.job], "")
         ):
-            with mock.patch.object(
+            with unittest.mock.patch.object(
                 cs, "discover_398_or_skip", return_value=discover398 or ([], "")
             ):
-                with mock.patch.object(cs, "convert_and_score", return_value=(rows, [])):
+                with unittest.mock.patch.object(cs, "convert_and_score", return_value=(rows, [])):
                     return self._quiet(
                         ["--jubarte", str(self.jubarte), "--scorer", str(self.scorer), *extra]
                     )
 
     def test_compare_without_out_writes_stdout_not_default_baseline(self) -> None:
         cs.write_tsv([self.row], self.baseline)
-        with mock.patch.object(cs, "write_tsv") as write_tsv:
+        with unittest.mock.patch.object(cs, "write_tsv") as write_tsv:
             result = self._main("76", "--compare", str(self.baseline))
         self.assertEqual(result, 0)
         write_tsv.assert_called_once_with([self.row], Path("/dev/stdout"))
         self.assertIn("RESULT: OK", self.err)
 
     def test_plain_run_does_not_overwrite_the_baseline(self) -> None:
-        with mock.patch.object(cs, "write_tsv") as write_tsv:
+        with unittest.mock.patch.object(cs, "write_tsv") as write_tsv:
             result = self._main("76")
         self.assertEqual(result, 0)
         write_tsv.assert_called_once_with([self.row], Path("/dev/stdout"))
@@ -316,7 +315,7 @@ class MainOutputTests(unittest.TestCase):
         self.assertEqual(cs.JUBARTE, HERE.parent)
         tracked = cs.JUBARTE / "tools" / "convert_baseline_76.tsv"
         before = tracked.read_bytes()
-        with mock.patch.object(cs, "JUBARTE", self.root):
+        with unittest.mock.patch.object(cs, "JUBARTE", self.root):
             result = self._main("76", "--bless")
         self.assertEqual(result, 0)
         blessed = self.root / "tools" / "convert_baseline_76.tsv"
@@ -343,8 +342,8 @@ class MainOutputTests(unittest.TestCase):
         self.assertIn("missing corpus listing", self.err)
 
     def test_incomplete_set_fails_before_converting(self) -> None:
-        with mock.patch.object(cs, "convert_and_score") as convert:
-            with mock.patch.object(
+        with unittest.mock.patch.object(cs, "convert_and_score") as convert:
+            with unittest.mock.patch.object(
                 cs,
                 "discover_76_or_skip",
                 return_value=([self.job], "incomplete fixtures: case58"),

@@ -24,9 +24,8 @@ import io
 import json
 import shutil
 import tempfile
-import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("api_snapshot", HERE / "api_snapshot.py")
@@ -224,9 +223,9 @@ class Snapshot(unittest.TestCase):
         # dirty docs/api and push another build commit (#247).
         with tempfile.TemporaryDirectory() as tmp:
             first, second = Path(tmp) / "a.json.gz", Path(tmp) / "b.json.gz"
-            with mock.patch.object(gzip.time, "time", return_value=1_000_000_000.0):
+            with unittest.mock.patch.object(gzip.time, "time", return_value=1_000_000_000.0):
                 api.write_gz(first, b"{}")
-            with mock.patch.object(gzip.time, "time", return_value=2_000_000_000.0):
+            with unittest.mock.patch.object(gzip.time, "time", return_value=2_000_000_000.0):
                 api.write_gz(second, b"{}")
             self.assertEqual(first.read_bytes(), second.read_bytes())
             self.assertEqual(gzip.decompress(first.read_bytes()), b"{}")
@@ -367,11 +366,11 @@ class Listing(unittest.TestCase):
             built = Path(tmp) / "jubarte.json"
             built.write_text(json.dumps(demo_doc()))
             with (
-                mock.patch.object(api, "build_doc_json"),
-                mock.patch.object(api, "build_workspace_docs", return_value={}),
+                unittest.mock.patch.object(api, "build_doc_json"),
+                unittest.mock.patch.object(api, "build_workspace_docs", return_value={}),
             ):
-                with mock.patch.object(api, "DOC_JSON", built):
-                    with mock.patch.object(api, "API_DIR", Path(tmp) / "api"):
+                with unittest.mock.patch.object(api, "DOC_JSON", built):
+                    with unittest.mock.patch.object(api, "API_DIR", Path(tmp) / "api"):
                         with contextlib.redirect_stdout(io.StringIO()):
                             api.main(["9.9.9"])
             listing = (Path(tmp) / "api" / "jubarte-v9.9.9.api.txt").read_text()
@@ -489,9 +488,9 @@ class DocBuild(unittest.TestCase):
 
         def run(argv, **kw):
             calls.append((list(argv), kw.get("env") or {}))
-            return mock.Mock(stdout=toolchains, returncode=0)
+            return unittest.mock.Mock(stdout=toolchains, returncode=0)
 
-        with mock.patch.object(api.subprocess, "run", side_effect=run):
+        with unittest.mock.patch.object(api.subprocess, "run", side_effect=run):
             api.build_doc_json()
         return [(argv, env) for argv, env in calls if argv[0] == "cargo"]
 
@@ -569,7 +568,7 @@ class CommittedSnapshots(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             for label in (self.PREV, self.NEW):
                 shutil.copy(str(api.API_DIR / f"jubarte-{label}.json.gz"), tmp)
-            with mock.patch.object(api, "API_DIR", Path(tmp)):
+            with unittest.mock.patch.object(api, "API_DIR", Path(tmp)):
                 self.assertEqual(self.drift(), self.report)
 
     def test_a_missing_snapshot_is_named(self) -> None:
@@ -868,11 +867,11 @@ class AddedPaths(unittest.TestCase):
             built.write_text(json.dumps(demo_doc()))
             out = Path(tmp) / "head.api.txt"
             with (
-                mock.patch.object(api, "build_doc_json"),
-                mock.patch.object(api, "build_workspace_docs", return_value={}),
+                unittest.mock.patch.object(api, "build_doc_json"),
+                unittest.mock.patch.object(api, "build_workspace_docs", return_value={}),
             ):
-                with mock.patch.object(api, "DOC_JSON", built):
-                    with mock.patch.object(api, "API_DIR", Path(tmp) / "api"):
+                with unittest.mock.patch.object(api, "DOC_JSON", built):
+                    with unittest.mock.patch.object(api, "API_DIR", Path(tmp) / "api"):
                         with contextlib.redirect_stdout(io.StringIO()):
                             api.main(["--emit", str(out)])
             self.assertEqual(out.read_text().splitlines(), api.flatten(demo_doc()))

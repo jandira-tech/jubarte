@@ -8,10 +8,9 @@ from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
 
-import jubarte as jubarte
 import pytest
 from docx_fixture import docx, para
-from jubarte import Appended, Document
+from jubarte import Appended, Document, JubarteError, capabilities
 
 
 def texts(document: Document) -> list[str]:
@@ -34,7 +33,8 @@ def test_append_puts_b_after_a_on_a_new_page():
 def test_append_without_a_page_break(section_break):
     a = Document.from_bytes(docx(para("A.")))
     b = Document.from_bytes(docx(para("B.")))
-    assert texts(a.append(b, section_break=section_break).document) == ["A.", "B."]
+    appended = a.append(b, section_break=section_break)
+    assert texts(appended.document) == ["A.", "B."]
 
 
 def test_keep_sections_gives_b_its_own_section_and_header():
@@ -102,9 +102,9 @@ def test_append_rejects_bad_arguments(other, kwargs, error, message):
 
 def test_a_broken_package_raises_the_public_error():
     a = Document.from_bytes(docx(para("A.")))
-    with pytest.raises(jubarte.JubarteError, match="document B"):
+    with pytest.raises(JubarteError, match="document B"):
         a.append(Document.from_bytes(b"not a docx"))
 
 
 def test_capabilities_list_append():
-    assert jubarte.capabilities()["operations"]["append"] is True
+    assert capabilities()["operations"]["append"] is True

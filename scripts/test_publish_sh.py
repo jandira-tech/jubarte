@@ -15,9 +15,8 @@ import re
 import shutil
 import subprocess
 import tempfile
-import unittest
+import unittest.mock
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 PUBLISH = HERE / "publish.sh"
@@ -78,7 +77,7 @@ class Isolation(Base):
         # Review of #328: an exported JUBARTE_UPSTREAM sent every stub's
         # expectation to another repository.
         over = {"JUBARTE_UPSTREAM": "someone/else", "JUBARTE_UPSTREAM_URL": "/nowhere", "ASC_CONFIG": "/x.json"}
-        with mock.patch.dict(os.environ, over):
+        with unittest.mock.patch.dict(os.environ, over):
             r = self.run_fn('echo "$UPSTREAM $UPSTREAM_URL $ASC_CONFIG"', HOME="/h")
         self.assertEqual(
             r.stdout, "jandira-tech/jubarte https://github.com/jandira-tech/jubarte.git /h/.appstoreconnect/jubarte.json\n"

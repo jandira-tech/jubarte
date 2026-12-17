@@ -25,6 +25,7 @@ Exit codes:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import math
 import sys
@@ -161,16 +162,14 @@ def load_metadata() -> dict:
             meta["loadavg"] = list(os.getloadavg())
         # ncpu
         meta["cpu_count"] = os.cpu_count()
-        # git sha if in a repo
-        try:
+        # git sha if in a repo; outside one (or without git) the key is absent
+        with contextlib.suppress(OSError, subprocess.SubprocessError):
             sha = subprocess.check_output(
                 ["git", "rev-parse", "HEAD"],
                 stderr=subprocess.DEVNULL,
                 text=True,
             ).strip()
             meta["git_sha"] = sha
-        except Exception:
-            pass
     except Exception as e:
         meta["error"] = str(e)
     return meta

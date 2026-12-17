@@ -166,9 +166,9 @@ describe("the document card in a sandboxed host", () => {
     assert.equal(await view.evaluate(() => document.body.classList.contains("fixed")), true);
     // Paper stays paper: the page is white and its text dark under a dark host.
     const ink = await view.evaluate(() => {
-      const probe = document.createElement("canvas").getContext("2d");
       const lum = (css) => {
-        probe.fillStyle = "#000";
+        // A fresh context paints black (its default fill) when css does not parse.
+        const probe = document.createElement("canvas").getContext("2d");
         probe.fillStyle = css;
         probe.fillRect(0, 0, 1, 1);
         const [r, g, b] = probe.getImageData(0, 0, 1, 1).data;

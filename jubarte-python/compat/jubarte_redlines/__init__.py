@@ -9,10 +9,15 @@ is jubarte.compare_documents``. The submodules (``models``, ``document``,
 ``mcp_server``, ``_native``) are ``jubarte``'s modules under this name.
 """
 
-import jubarte
+import sys as _sys
+
 from jubarte import *  # noqa: F403
 from jubarte import __all__, __version__  # noqa: F401
 
+# The star import has loaded jubarte; a name it does not export (a private
+# helper, a submodule) is looked up on that one module object.
+_jubarte = _sys.modules["jubarte"]
+
 
 def __getattr__(name: str) -> object:
-    return getattr(jubarte, name)
+    return getattr(_jubarte, name)

@@ -1311,7 +1311,7 @@ function frontmatterAtStart(source, warnings) {
   const yaml = source.slice(opening[0].length, closing.index);
   let document;
   let data;
-  let valid = true;
+  let valid;
   try {
     document = YAML.parseDocument(yaml, {
       keepSourceTokens: true,

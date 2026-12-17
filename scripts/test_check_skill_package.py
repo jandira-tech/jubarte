@@ -7,7 +7,7 @@ import json
 import stat
 
 import pytest
-from check_skill_package import Entry, check_entries
+from check_skill_package import Entry, _children, check_entries, check_tree, tree_entries
 
 
 def test_archive_refuses_overlapping_member_payloads():
@@ -535,7 +535,6 @@ def test_integration_a_file_swapped_for_a_symlink_after_the_walk_is_refused(tmp_
     # Review of #315 (CodeAnt): between the walk and the read, SKILL.md is
     # replaced by a same-sized symlink to a file outside the root. The read
     # must not follow it.
-    import check_skill_package
     from check_skill_package import tree_entries
 
     root = tmp_path / "skill"
@@ -543,7 +542,7 @@ def test_integration_a_file_swapped_for_a_symlink_after_the_walk_is_refused(tmp_
     (root / "SKILL.md").write_bytes(b"---\nname: x\n---\n")
     outside = tmp_path / "secret"
     outside.write_bytes(b"S" * len((root / "SKILL.md").read_bytes()))
-    real = check_skill_package.Entry
+    real = Entry
     swapped = []
 
     # The walk records an entry after its stat: the swap lands there,
@@ -555,7 +554,7 @@ def test_integration_a_file_swapped_for_a_symlink_after_the_walk_is_refused(tmp_
             (root / "SKILL.md").symlink_to(outside)
         return real(name, *args, **kwargs)
 
-    monkeypatch.setattr(check_skill_package, "Entry", swapping_entry)
+    monkeypatch.setattr("check_skill_package.Entry", swapping_entry)
     with pytest.raises(ValueError, match="symlink|changed"):
         entries = tree_entries(root)
         assert all(b"SSS" not in (e.content or b"") for e in entries), "read outside bytes"
@@ -567,7 +566,6 @@ def test_integration_a_parent_swapped_for_a_symlink_during_the_walk_is_refused(t
     # has seen references/ as a directory, it is swapped for a symlink to an
     # outside folder; listing or reading through it would capture and read
     # an outside inode. Every lookup must stay inside the directory seen.
-    import check_skill_package
     from check_skill_package import tree_entries
 
     root = tmp_path / "skill"
@@ -577,7 +575,7 @@ def test_integration_a_parent_swapped_for_a_symlink_during_the_walk_is_refused(t
     outside = tmp_path / "outside"
     outside.mkdir()
     (outside / "secret.md").write_bytes(b"SECRET\n")
-    real = check_skill_package.Entry
+    real = Entry
     swapped = []
 
     def swapping_entry(name, *args, **kwargs):
@@ -587,7 +585,7 @@ def test_integration_a_parent_swapped_for_a_symlink_during_the_walk_is_refused(t
             (root / "references").symlink_to(outside, target_is_directory=True)
         return real(name, *args, **kwargs)
 
-    monkeypatch.setattr(check_skill_package, "Entry", swapping_entry)
+    monkeypatch.setattr("check_skill_package.Entry", swapping_entry)
     with pytest.raises(ValueError, match="symlink|changed"):
         entries = tree_entries(root)
         assert all(b"SECRET" not in (e.content or b"") for e in entries), "read outside bytes"
@@ -595,24 +593,20 @@ def test_integration_a_parent_swapped_for_a_symlink_during_the_walk_is_refused(t
 
 
 def test_tree_refuses_a_text_file_over_the_read_bound(tmp_path, monkeypatch):
-    import check_skill_package
-
-    monkeypatch.setattr(check_skill_package, "TEXT_READ_BOUND", 8)
+    monkeypatch.setattr("check_skill_package.TEXT_READ_BOUND", 8)
     (tmp_path / "SKILL.md").write_bytes(b"x" * 9)
     with pytest.raises(ValueError, match="too large to check"):
-        check_skill_package.tree_entries(tmp_path)
+        tree_entries(tmp_path)
 
 
 def test_tree_refuses_a_text_file_that_grows_after_its_size_is_read(tmp_path, monkeypatch):
-    import check_skill_package
-
-    monkeypatch.setattr(check_skill_package, "TEXT_READ_BOUND", 8)
+    monkeypatch.setattr("check_skill_package.TEXT_READ_BOUND", 8)
     skill = tmp_path / "SKILL.md"
     skill.write_bytes(b"x" * 64)
     # The walk takes each size from its own stat (the read checks the inode).
     _stat_reports(monkeypatch, skill, 4)
     with pytest.raises(ValueError, match="changed size"):
-        check_skill_package.tree_entries(tmp_path)
+        tree_entries(tmp_path)
 
 
 def _stat_reports(monkeypatch, target, reported):
@@ -623,9 +617,7 @@ def _stat_reports(monkeypatch, target, reported):
     """
     import os
 
-    import check_skill_package
-
-    real_children = check_skill_package._children
+    real_children = _children
 
     def children(folder):
         found = real_children(folder)
@@ -637,18 +629,17 @@ def _stat_reports(monkeypatch, target, reported):
             ]
         return found
 
-    monkeypatch.setattr(check_skill_package, "_children", children)
+    monkeypatch.setattr("check_skill_package._children", children)
 
 
 def _record_file_opens(monkeypatch):
     """Every file (not directory) the checker opens, by os.open or Path."""
     import os
-
-    import check_skill_package
+    from pathlib import Path
 
     opened = []
     real_open = os.open
-    real_path_open = check_skill_package.Path.open
+    real_path_open = Path.open
 
     def guarded(path, flags, *args, **kwargs):
         if not flags & getattr(os, "O_DIRECTORY", 0):
@@ -656,48 +647,40 @@ def _record_file_opens(monkeypatch):
         return real_open(path, flags, *args, **kwargs)
 
     monkeypatch.setattr(os, "open", guarded)
-    monkeypatch.setattr(
-        check_skill_package.Path, "open", lambda self, *a, **k: opened.append(self) or real_path_open(self, *a, **k)
-    )
+    monkeypatch.setattr(Path, "open", lambda self, *a, **k: opened.append(self) or real_path_open(self, *a, **k))
     return opened
 
 
 def test_tree_refuses_a_text_file_that_grows_below_the_read_bound(tmp_path, monkeypatch):
     # Review of #293 (CodeRabbit): growth under the bound kept the old size.
-    import check_skill_package
-
-    monkeypatch.setattr(check_skill_package, "TEXT_READ_BOUND", 64)
+    monkeypatch.setattr("check_skill_package.TEXT_READ_BOUND", 64)
     skill = tmp_path / "SKILL.md"
     skill.write_bytes(b"x" * 6)
     _stat_reports(monkeypatch, skill, 4)
     with pytest.raises(ValueError, match="changed size"):
-        check_skill_package.tree_entries(tmp_path)
+        tree_entries(tmp_path)
 
 
 def test_tree_refuses_many_small_text_files_past_the_total_text_budget(tmp_path, monkeypatch):
     # Each file is under the bound; together they are not. Refused before
     # any of them is read into memory.
-    import check_skill_package
-
-    monkeypatch.setattr(check_skill_package, "TEXT_READ_BOUND", 8)
+    monkeypatch.setattr("check_skill_package.TEXT_READ_BOUND", 8)
     (tmp_path / "references").mkdir()
     for n in range(3):
         (tmp_path / "references" / f"r{n}.md").write_bytes(b"x" * 4)
     reads = _record_file_opens(monkeypatch)
     with pytest.raises(ValueError, match="text budget"):
-        check_skill_package.tree_entries(tmp_path)
+        tree_entries(tmp_path)
     assert reads == []
 
 
 def test_tree_refuses_more_than_512_files_before_reading_any(tmp_path, monkeypatch):
-    import check_skill_package
-
     (tmp_path / "references").mkdir()
     for n in range(513):
         (tmp_path / "references" / f"r{n:03}.md").write_bytes(b"x")
     reads = _record_file_opens(monkeypatch)
     with pytest.raises(ValueError, match="513 > 512"):
-        check_skill_package.tree_entries(tmp_path)
+        tree_entries(tmp_path)
     assert reads == []
 
 
@@ -707,13 +690,12 @@ def test_integration_a_file_swapped_for_a_fifo_after_the_walk_is_refused_without
     import os
     import threading
 
-    import check_skill_package
     from check_skill_package import tree_entries
 
     root = tmp_path / "skill"
     root.mkdir()
     (root / "SKILL.md").write_bytes(b"---\nname: x\n---\n")
-    real = check_skill_package.Entry
+    real = Entry
     swapped = []
 
     def swapping_entry(name, *args, **kwargs):
@@ -723,7 +705,7 @@ def test_integration_a_file_swapped_for_a_fifo_after_the_walk_is_refused_without
             os.mkfifo(root / "SKILL.md")
         return real(name, *args, **kwargs)
 
-    monkeypatch.setattr(check_skill_package, "Entry", swapping_entry)
+    monkeypatch.setattr("check_skill_package.Entry", swapping_entry)
     outcome = []
 
     def walk():
@@ -771,12 +753,10 @@ def test_integration_archive_comparison_reads_only_through_the_walk(tmp_path, mo
     # path: the outside file is never read.
     from pathlib import Path
 
-    import check_skill_package
-
     root, archive = _archived_tree(tmp_path)
     outside = tmp_path / "outside"
     outside.write_bytes(b"y")
-    real_tree_entries = check_skill_package.tree_entries
+    real_tree_entries = tree_entries
 
     def walk_then_swap(*args, **kwargs):
         entries = real_tree_entries(*args, **kwargs)
@@ -787,18 +767,16 @@ def test_integration_archive_comparison_reads_only_through_the_walk(tmp_path, mo
     def refuse(self, *args, **kwargs):
         raise AssertionError(f"read by path: {self}")
 
-    monkeypatch.setattr(check_skill_package, "tree_entries", walk_then_swap)
+    monkeypatch.setattr("check_skill_package.tree_entries", walk_then_swap)
     monkeypatch.setattr(Path, "read_bytes", refuse)
-    assert check_skill_package.check_tree(root, "slim", archive)["files"] == 5
+    assert check_tree(root, "slim", archive)["files"] == 5
 
 
 def test_integration_archive_comparison_reads_the_executable_by_its_walked_size(tmp_path, monkeypatch):
     # The executable is read by the walk's reader too, bounded by its size:
     # one that grows after its stat is refused, not read whole.
-    import check_skill_package
-
     root, archive = _archived_tree(tmp_path, b"MZ" * 4)
-    assert check_skill_package.check_tree(root, "slim", archive)["files"] == 5
+    assert check_tree(root, "slim", archive)["files"] == 5
     _stat_reports(monkeypatch, root / "bin/jubarte", 4)
     with pytest.raises(ValueError, match="changed size"):
-        check_skill_package.check_tree(root, "slim", archive)
+        check_tree(root, "slim", archive)

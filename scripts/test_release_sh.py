@@ -1082,8 +1082,6 @@ class MarketplacePin(unittest.TestCase):
 class Header(unittest.TestCase):
     def test_the_step_list_numbers_the_steps_the_script_prints(self) -> None:
         """The header's "What it does" list counts the steps as `say` names them."""
-        import re
-
         text = RELEASE_SH.read_text()
         header = text.split("# What it does, in order:", 1)[1].split("\n#\n", 1)[0]
         listed = [int(n) for n in re.findall(r"^#\s+(\d+)\. ", header, re.M)]

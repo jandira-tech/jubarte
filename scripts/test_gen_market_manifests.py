@@ -23,16 +23,15 @@ def every_variant_released(request, monkeypatch):
     check reads the committed tree, which holds the released set alone."""
     if "repository" in request.node.name:
         return
-    import gen_market_manifests
-    monkeypatch.setattr(gen_market_manifests, "RELEASED_VARIANTS", ("full", "slim"))
+    monkeypatch.setattr("gen_market_manifests.RELEASED_VARIANTS", ("full", "slim"))
 
 
 def test_the_repository_generates_the_released_variants_alone():
-    import gen_market_manifests
-    assert gen_market_manifests.RELEASED_VARIANTS == ("full",)
-    outputs = gen_market_manifests.generate("1.2.3")
+    from gen_market_manifests import RELEASED_VARIANTS
+    assert RELEASED_VARIANTS == ("full",)
+    outputs = generate("1.2.3")
     assert not any(path.startswith("packaging/generated/slim/") for path in outputs)
-    assert all("-slim-" not in p["name"] for p in gen_market_manifests.marketplace("1.2.3")["plugins"])
+    assert all("-slim-" not in p["name"] for p in marketplace("1.2.3")["plugins"])
 
 
 @pytest.mark.parametrize("target", TARGETS)

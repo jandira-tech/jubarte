@@ -75,6 +75,15 @@ def crate_version() -> str:
     raise SystemExit("no version in Cargo.toml")
 
 
+def _have_nightly() -> bool:
+    """Whether rustup lists a nightly toolchain; no rustup means no."""
+    try:
+        out = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return False
+    return "nightly" in out.stdout
+
+
 def build_workspace_docs() -> dict[str, dict]:
     """Rustdoc JSON of every workspace library, by crate name.
 
@@ -83,12 +92,7 @@ def build_workspace_docs() -> dict[str, dict]:
     holds one library, so this returns the facade alone; the machinery is
     what T4.1+ rely on.
     """
-    have_nightly = False
-    try:
-        out = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True)
-        have_nightly = "nightly" in out.stdout
-    except FileNotFoundError:
-        pass
+    have_nightly = _have_nightly()
     meta = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--no-deps"],
         capture_output=True,
@@ -123,12 +127,7 @@ def build_workspace_docs() -> dict[str, dict]:
 
 def build_doc_json() -> None:
     """Run rustdoc so target/doc/jubarte.json exists (private items included)."""
-    have_nightly = False
-    try:
-        out = subprocess.run(["rustup", "toolchain", "list"], capture_output=True, text=True)
-        have_nightly = "nightly" in out.stdout
-    except FileNotFoundError:
-        pass
+    have_nightly = _have_nightly()
     # The rustdoc flags go to rustdoc through RUSTDOCFLAGS, never on cargo's
     # command line: mbx refuses `cargo doc --output-format json` before
     # cargo runs ("metadata probing failed", #1769).

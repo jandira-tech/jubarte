@@ -10,10 +10,9 @@ import io
 import os
 import sys
 import tempfile
-import unittest
+import unittest.mock
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
-from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -38,7 +37,7 @@ class Stack1m(unittest.TestCase):
         self.binary.write_text(FAKE)
         self.binary.chmod(0o755)
         self.log = self.tmp / "stack.log"
-        environment = mock.patch.dict(os.environ, {"STACK_LOG": str(self.log)})
+        environment = unittest.mock.patch.dict(os.environ, {"STACK_LOG": str(self.log)})
         environment.start()
         self.addCleanup(environment.stop)
         self.redline = self.tmp / "sample_redline.csv"
@@ -124,7 +123,7 @@ class Stack1m(unittest.TestCase):
     def test_main_forwards_defaults_and_creates_nested_output_directory(self):
         out = self.tmp / "nested" / "out"
         printed = io.StringIO()
-        with mock.patch.object(stack1m, "run", return_value=("sample_redline.csv:0", None)) as run:
+        with unittest.mock.patch.object(stack1m, "run", return_value=("sample_redline.csv:0", None)) as run:
             with redirect_stdout(printed):
                 code = stack1m.main([str(self.binary), str(self.tmp), str(out), str(self.redline)])
         self.assertEqual(code, 0)
@@ -149,9 +148,9 @@ class Stack1m(unittest.TestCase):
             return label, problems[label]
 
         printed = io.StringIO()
-        with mock.patch.object(stack1m, "run", side_effect=run) as invoked:
+        with unittest.mock.patch.object(stack1m, "run", side_effect=run) as invoked:
             # Yield in reverse submission order without timing-dependent sleeps.
-            with mock.patch.object(stack1m.concurrent.futures, "as_completed", side_effect=reversed):
+            with unittest.mock.patch.object(stack1m.concurrent.futures, "as_completed", side_effect=reversed):
                 with redirect_stdout(printed):
                     code = stack1m.main([str(self.binary), str(self.tmp), str(out),
                                          str(self.conversion), str(self.redline),
@@ -171,7 +170,7 @@ class Stack1m(unittest.TestCase):
     def test_main_with_header_only_sample_does_not_launch_binary(self):
         self.redline.write_text("key,base,next\n")
         printed = io.StringIO()
-        with mock.patch.object(stack1m, "run") as run:
+        with unittest.mock.patch.object(stack1m, "run") as run:
             with redirect_stdout(printed):
                 code = stack1m.main([str(self.binary), str(self.tmp), str(self.tmp / "out"),
                                      str(self.redline)])
@@ -180,7 +179,7 @@ class Stack1m(unittest.TestCase):
         self.assertEqual(printed.getvalue(), "0 jobs at a 1024 KiB main-thread stack: 0 failed\n")
 
     def test_missing_sample_is_not_reported_as_success(self):
-        with mock.patch.object(stack1m, "run") as run:
+        with unittest.mock.patch.object(stack1m, "run") as run:
             with self.assertRaises(FileNotFoundError):
                 stack1m.main([str(self.binary), str(self.tmp), str(self.tmp / "out"),
                               str(self.tmp / "missing.csv")])
@@ -194,7 +193,7 @@ class Stack1m(unittest.TestCase):
                      for option in ("--kib", "--timeout", "--jobs"))
         for argv in cases:
             with self.subTest(argv=argv):
-                with mock.patch.object(stack1m, "run") as run:
+                with unittest.mock.patch.object(stack1m, "run") as run:
                     with redirect_stderr(io.StringIO()):
                         with self.assertRaises(SystemExit) as error:
                             stack1m.main(argv)
@@ -249,7 +248,7 @@ class Run(unittest.TestCase):
             marker = root / "must-not-exist"
             tail = ["convert", "a b.docx", 'quote"and\'apostrophe',
                     "$(touch {})".format(marker), "*.docx", "", "--force"]
-            with mock.patch.dict(os.environ, {"ARG_LOG": str(log)}):
+            with unittest.mock.patch.dict(os.environ, {"ARG_LOG": str(log)}):
                 self.assertEqual(stack1m.run(str(binary), 1024, 5, "sample:0", tail),
                                  ("sample:0", None))
             self.assertEqual(log.read_text().splitlines(), tail)

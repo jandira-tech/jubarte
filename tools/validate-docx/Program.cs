@@ -14,7 +14,7 @@ using DocumentFormat.OpenXml.Validation;
 // pair_stem is basename without .docx so ratchets match (pair_stem, error_id).
 if (args.Length == 0)
 {
-    Console.Error.WriteLine("usage: validate-docx <file.docx> [...]");
+    await Console.Error.WriteLineAsync("usage: validate-docx <file.docx> [...]");
     return 2;
 }
 var validator = new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Office2019);
@@ -31,13 +31,16 @@ foreach (var path in args)
             var desc = e.Description.Replace('\t', ' ').Replace('\n', ' ').Replace('\r', ' ');
             var part = e.Part?.Uri?.ToString() ?? "";
             var xpath = e.Path?.XPath ?? "";
-            Console.WriteLine($"{stem}\t{e.Id}\t{desc}\t{part}\t{xpath}");
+            await Console.Out.WriteLineAsync($"{stem}\t{e.Id}\t{desc}\t{part}\t{xpath}");
             bad = 1;
         }
     }
-    catch (Exception ex)
+    // Whatever stops one file from opening or validating (a broken zip, a
+    // part that is not XML, a missing file) is that file's row, and the
+    // batch goes on; only running out of memory ends the run.
+    catch (Exception ex) when (ex is not OutOfMemoryException)
     {
-        Console.WriteLine($"{stem}\tOPEN_FAILED\t{ex.Message.Replace('\t', ' ')}\t\t");
+        await Console.Out.WriteLineAsync($"{stem}\tOPEN_FAILED\t{ex.Message.Replace('\t', ' ')}\t\t");
         bad = 1;
     }
 }

@@ -260,12 +260,11 @@ def test_move_kinds_decode_character_references_in_the_id() -> None:
 
 def test_move_kinds_find_the_main_part_past_a_commented_relationship() -> None:
     # #51: a relationship inside an XML comment names no part.
-    import zipfile
     from io import BytesIO
 
     source = BytesIO(package(MOVE))
     out = BytesIO()
-    with zipfile.ZipFile(source) as old, zipfile.ZipFile(out, "w") as new:
+    with ZipFile(source) as old, ZipFile(out, "w") as new:
         for item in old.infolist():
             data = old.read(item)
             if item.filename == "_rels/.rels":
@@ -296,11 +295,10 @@ def test_move_kinds_read_attributes_as_xml_does() -> None:
 
 def test_move_kinds_decode_the_main_part_target() -> None:
     # #52: Target="word/doc&amp;ument.xml" names the part word/doc&ument.xml.
-    import zipfile
     from io import BytesIO
 
     out = BytesIO()
-    with zipfile.ZipFile(BytesIO(package(MOVE))) as old, zipfile.ZipFile(out, "w") as new:
+    with ZipFile(BytesIO(package(MOVE))) as old, ZipFile(out, "w") as new:
         for item in old.infolist():
             data = old.read(item)
             name = item.filename
@@ -325,11 +323,10 @@ def test_move_kinds_skip_processing_instructions() -> None:
 def test_move_kinds_ignore_an_element_of_another_namespace() -> None:
     # #55: <x:moveTo> in an ignorable namespace is no WordprocessingML move.
     body = '<w:p><w:ins w:id="7" w:author="A"><w:r><w:t>REAL</w:t></w:r></w:ins><x:moveTo x:id="7"/></w:p>'
-    import zipfile
     from io import BytesIO
 
     out = BytesIO()
-    with zipfile.ZipFile(BytesIO(package(body))) as old, zipfile.ZipFile(out, "w") as new:
+    with ZipFile(BytesIO(package(body))) as old, ZipFile(out, "w") as new:
         for item in old.infolist():
             data = old.read(item)
             if item.filename == "word/document.xml":
