@@ -315,10 +315,24 @@ def test_integration_generator_check_refuses_missing_plugin_icon(tmp_path):
     assert main(["--root", str(tmp_path), "--check"]) == 1
 
 
-def test_the_dockerfile_runs_this_versions_server_rooted_at_documents():
+def test_the_dockerfile_installs_the_hash_locked_server_rooted_at_documents():
     text = generate("1.2.3")["Dockerfile"].decode()
-    assert 'pip install --no-cache-dir --only-binary :all: "jubarte-docx[mcp]==1.2.3"' in text
+    assert "COPY packaging/docker/requirements.txt /tmp/requirements.txt" in text
+    assert "pip install --no-cache-dir --only-binary :all: --no-deps --require-hashes -r /tmp/requirements.txt" in text
+    # The lock names the release, so a version bump leaves the Dockerfile alone.
+    assert "1.2.3" not in text and generate("9.9.9")["Dockerfile"].decode() == text
     assert 'ENTRYPOINT ["jubarte-mcp", "--root", "/documents"]' in text
+
+
+def test_the_docker_build_context_sends_the_lock_alone():
+    lines = [l for l in (ROOT / ".dockerignore").read_text().splitlines() if l and not l.startswith("#")]
+    assert lines == ["*", "!packaging/docker/requirements.txt"]
+
+
+def test_the_repository_docker_lock_hashes_every_requirement():
+    from docker_lock import LOCK, problems
+
+    assert problems((ROOT / LOCK).read_text(encoding="utf-8")) == []
 
 
 def test_the_dockerfile_base_is_pinned_by_digest_and_the_server_is_not_root():

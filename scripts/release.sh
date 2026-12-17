@@ -228,6 +228,7 @@ before|you|bench hygiene while scoring: one scoring job at a time; Word only thr
 12|auto|Verify: every registry answers with the new version AND its summary|scripts/release.sh step 12 checks (crates.io, npm x2, PyPI, GitHub)
 12|auto|Each channel installs the way a user installs it: this machine's archive matches SHA256SUMS.txt and answers jubarte @V@; pip install jubarte-redlines==@V@ in a fresh uv environment reports engine @V@; npx -y jubarte-redlines@@V@ --version answers @V@; npm i jubarte-wasm@@V@ then require() loads — 0.13.0 never reached npm and no step said so; docs.rs only warns, since it lags|scripts/release.sh step 12 (archive_runs, pip_installs, npx_runs, npm_requires, docsrs_built)
 12|auto|The source plugin marketplace names v@V@'s archives with the digests SHA256SUMS.txt gives them, committed to main, so the one-line /plugin install … --marketplace jandira-tech/jubarte installs (#312)|scripts/pin_marketplace.py (release.sh step 12, after verify)
+12|auto|packaging/docker/requirements.txt locks jubarte-docx[mcp]==v@V@ and every dependency by SHA-256, committed to main with the marketplace pin, so the root Dockerfile builds this release with pip --require-hashes (OpenSSF Scorecard Pinned-Dependencies)|scripts/docker_lock.py (release.sh step 12, after verify)
 12|you|Read the v@V@ GitHub release page once, human eyes: seven CLI archives (each signed once keys/ holds a public key), seven engine wheels, one compatibility wheel, two sdists and one SHA256SUMS.txt attached; the notes lead with the github summary, carry the CHANGELOG section and the Full Changelog link — a binary that missed the workflow run cannot join this tag, the next patch ships it|gh release view v@V@ --web
 13|auto|The app's part, in its checkout: the download page and demo engine move to @V@, the app's version files go on release/v@V@ with a pull request; the App Store upload and the benchmark flow are printed, never run|jubarte-app/scripts/release-engine.sh @V@ --engine-dir "$PWD"
 13|auto|The site's own release ladder runs inside it: sync-release.ts moves the download page's Engine line, the archive and wheel tables and the release history off the GitHub release, the demo engine is repinned to jubarte-wasm@@V@, sync-bench.ts lands the sample figures proved against the results JSONs, and the built pages pass pnpm test, lint and typecheck before anything deploys|jubarte-app/jubarte-site/scripts/release.sh release @V@ --no-deploy (inside step 13's app script)
@@ -2044,6 +2045,11 @@ gh release download "$TAG" -R jandira-tech/jubarte --dir "$pin_dir" \
   || die "the $TAG release has no marketplace.json or SHA256SUMS.txt to pin the source marketplace to"
 python3 scripts/pin_marketplace.py "$pin_dir" --version "$VER" \
   || die "the $TAG marketplace was not pinned: its digests disagree with SHA256SUMS.txt or its shape with the template"
+# The root Dockerfile installs packaging/docker/requirements.txt with
+# --require-hashes (OpenSSF Scorecard Pinned-Dependencies). Its lock can name
+# only a release PyPI already serves, so it moves here, with the marketplace.
+uv run -q --no-project --python 3.12 python scripts/docker_lock.py "$VER" >/dev/null \
+  || die "packaging/docker/requirements.txt was not locked to jubarte-docx[mcp]==$VER (scripts/docker_lock.py)"
 # Commits the pin when the working tree changed it, and pushes while
 # origin's main lacks it. A rerun after a push that failed finds the
 # working tree equal to its local commit: comparing with the index alone
@@ -2052,18 +2058,20 @@ python3 scripts/pin_marketplace.py "$pin_dir" --version "$VER" \
 publish_marketplace_pin() {
   git fetch -q origin main \
     || die "could not fetch origin's main to compare the pinned marketplace"
-  if git diff --quiet FETCH_HEAD -- .claude-plugin/marketplace.json; then
-    step "source marketplace already pinned to $TAG"
+  local pinned=(.claude-plugin/marketplace.json packaging/docker/requirements.txt)
+  if git diff --quiet FETCH_HEAD -- "${pinned[@]}"; then
+    step "source marketplace and Docker lock already pinned to $TAG"
     return 0
   fi
-  if ! git diff --quiet HEAD -- .claude-plugin/marketplace.json; then
-    git add .claude-plugin/marketplace.json
-    git commit -q -m "chore(release): pin the plugin marketplace to $TAG"
+  if ! git diff --quiet HEAD -- "${pinned[@]}"; then
+    local f
+    for f in "${pinned[@]}"; do [ ! -e "$f" ] || git add "$f"; done
+    git commit -q -m "chore(release): pin the plugin marketplace and the Docker lock to $TAG"
   fi
-  push_main "release/$TAG-marketplace" "chore(release): pin the plugin marketplace to $TAG" \
-    "The source plugin marketplace now names $TAG's archives with their digests, from scripts/release.sh step 12 (#312)." \
+  push_main "release/$TAG-marketplace" "chore(release): pin the plugin marketplace and the Docker lock to $TAG" \
+    "The source plugin marketplace now names $TAG's archives with their digests, and packaging/docker/requirements.txt locks jubarte-docx[mcp]==$VER by hash, from scripts/release.sh step 12 (#312)." \
     || die "main did not take the pinned marketplace — the commit is local; rerun, or push it once main takes it"
-  step "source marketplace pinned to $TAG and on main"
+  step "source marketplace and Docker lock pinned to $TAG and on main"
 }
 publish_marketplace_pin
 check_now 12

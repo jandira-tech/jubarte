@@ -990,7 +990,7 @@ class MarketplacePin(unittest.TestCase):
         text = RELEASE_SH.read_text()
         start = text.index("publish_marketplace_pin() {")
         fn = text[start:text.index("\n}\n", start) + 3]
-        script = (f'set -euo pipefail\n. "{HERE / "push_main.sh"}"\nTAG=v9.9.9\n'
+        script = (f'set -euo pipefail\n. "{HERE / "push_main.sh"}"\nTAG=v9.9.9\nVER=9.9.9\n'
                   'step() { echo "step: $*"; }\ndie() { echo "die: $*"; exit 7; }\n'
                   f'{fn}\npublish_marketplace_pin')
         return subprocess.run(["bash", "-c", script], cwd=self.work, env=self.env, capture_output=True, text=True)
@@ -1029,7 +1029,22 @@ class MarketplacePin(unittest.TestCase):
         result = self.publish()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.on_main(), "new")
-        self.assertIn("pin the plugin marketplace to v9.9.9", self.git("log", "-1", "--format=%s", "main", cwd=self.origin))
+        self.assertIn("pin the plugin marketplace and the Docker lock to v9.9.9", self.git("log", "-1", "--format=%s", "main", cwd=self.origin))
+
+    def test_a_new_docker_lock_alone_is_committed_and_pushed(self) -> None:
+        self.pin("same")
+        lock = self.work / "packaging/docker/requirements.txt"
+        lock.parent.mkdir(parents=True)
+        lock.write_text("jubarte-docx==9.9.8\n")
+        self.git("add", ".claude-plugin/marketplace.json", "packaging/docker/requirements.txt")
+        self.git("commit", "-q", "-m", "old pins")
+        self.git("push", "-q", "origin", "main")
+        lock.write_text("jubarte-docx==9.9.9\n")
+        result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("already pinned", result.stdout)
+        self.assertEqual(self.git("show", "main:packaging/docker/requirements.txt", cwd=self.origin), "jubarte-docx==9.9.9")
+        self.assertIn("the Docker lock to v9.9.9", self.git("log", "-1", "--format=%s", "main", cwd=self.origin))
 
     def test_a_pin_main_already_has_changes_nothing(self) -> None:
         self.pin("new")

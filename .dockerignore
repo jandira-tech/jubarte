@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
 # SPDX-License-Identifier: Apache-2.0
-# The Dockerfile installs from PyPI: send no build context.
+# The Dockerfile installs from PyPI through its hash lock: send that alone.
 *
+!packaging/docker/requirements.txt
