@@ -1998,7 +1998,8 @@ npx_runs() {
 # install is pinned by hash: the registry's dist.integrity for $VER goes into
 # a package-lock.json, and `npm ci` refuses a tarball that does not match it
 # (Scorecard's Pinned-Dependencies counts a bare `npm i pkg@ver` as unpinned).
-# jubarte-wasm has no dependencies, so its one entry is the whole lock.
+# jubarte-wasm has no dependencies, so its one entry is the whole lock, and
+# no install script: --ignore-scripts runs none from the downloaded tarball.
 npm_requires() {
   local dir=dist/install-proof/npm rc=0 dist_json
   rm -rf "$dir" && mkdir -p "$dir"
@@ -2017,7 +2018,7 @@ npm_requires() {
           "node_modules/jubarte-wasm": { version: ver, resolved: dist.tarball, integrity: dist.integrity },
         },
       }));' \
-    && npm ci --prefer-online --no-audit --no-fund --silent >/dev/null 2>&1 \
+    && npm ci --ignore-scripts --prefer-online --no-audit --no-fund --silent >/dev/null 2>&1 \
     && VER="$VER" node -e '
       const w = require("jubarte-wasm");
       const v = JSON.parse(require("fs").readFileSync("node_modules/jubarte-wasm/package.json")).version;

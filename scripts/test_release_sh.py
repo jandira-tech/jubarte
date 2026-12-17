@@ -3574,11 +3574,14 @@ class InstallProofs(unittest.TestCase):
         self.assertFalse((self.tmp / "dist" / "install-proof").exists(), "the proof cleans up after itself")
 
     # `npm view` answers the registry's dist for 9.9.9; `npm ci` installs only
-    # what a package-lock.json pins by integrity, as the real one does. A
-    # bare `npm i` is refused: the proof's install is the pinned one.
+    # what a package-lock.json pins by integrity, as the real one does, and
+    # only with --ignore-scripts (SonarCloud S6505: no lifecycle script of a
+    # downloaded package runs). A bare `npm i` is refused: the proof's
+    # install is the pinned one.
     NPM = ('npm() { case "$1" in\n'
            '  view) printf \'{"integrity":"%s","tarball":"https://registry.example/jubarte-wasm-9.9.9.tgz"}\' "${INTEGRITY-sha512-AAAA}" ;;\n'
-           '  ci) grep -q "\\"integrity\\":\\"${INTEGRITY-sha512-AAAA}\\"" package-lock.json || return 1\n'
+           '  ci) case " $* " in *" --ignore-scripts "*) ;; *) return 1 ;; esac\n'
+           '    grep -q "\\"integrity\\":\\"${INTEGRITY-sha512-AAAA}\\"" package-lock.json || return 1\n'
            '    grep -q "\\"jubarte-wasm\\":\\"9.9.9\\"" package.json || return 1\n'
            '    mkdir -p node_modules/jubarte-wasm\n'
            '    printf \'{"name":"jubarte-wasm","version":"%s","main":"index.js"}\' "${GOT:-9.9.9}" > node_modules/jubarte-wasm/package.json\n'
