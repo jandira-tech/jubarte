@@ -555,7 +555,7 @@ def test_integration_a_file_swapped_for_a_symlink_after_the_walk_is_refused(tmp_
         return real(name, *args, **kwargs)
 
     monkeypatch.setattr("check_skill_package.Entry", swapping_entry)
-    with pytest.raises(ValueError, match="symlink|changed"):
+    with pytest.raises(ValueError, match=r"symlink|changed"):
         entries = tree_entries(root)
         assert all(b"SSS" not in (e.content or b"") for e in entries), "read outside bytes"
     assert swapped
@@ -586,7 +586,7 @@ def test_integration_a_parent_swapped_for_a_symlink_during_the_walk_is_refused(t
         return real(name, *args, **kwargs)
 
     monkeypatch.setattr("check_skill_package.Entry", swapping_entry)
-    with pytest.raises(ValueError, match="symlink|changed"):
+    with pytest.raises(ValueError, match=r"symlink|changed"):
         entries = tree_entries(root)
         assert all(b"SECRET" not in (e.content or b"") for e in entries), "read outside bytes"
     assert swapped

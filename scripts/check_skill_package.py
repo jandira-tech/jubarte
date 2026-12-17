@@ -237,7 +237,7 @@ def tree_entries(root: Path, read_all_within: int | None = None) -> list[Entry]:
 
     def visit(folder: int | Path, prefix: tuple[str, ...]) -> None:
         for child, status in _children(folder):
-            parts = prefix + (child,)
+            parts = (*prefix, child)
             name = "/".join(parts)
             mode = status.st_mode
             if stat.S_ISLNK(mode):

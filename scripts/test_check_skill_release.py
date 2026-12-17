@@ -94,7 +94,7 @@ def test_integration_wrong_hash_is_refused(dist, kind):
     else:
         data['plugins'][1]['source']['sha256'] = '0' * 64
     path.write_text(json.dumps(data))
-    with pytest.raises(ValueError, match="hash|metadata"):
+    with pytest.raises(ValueError, match=r"hash|metadata"):
         check_release(dist, VERSION)
     assert main([str(dist), "--version", VERSION]) == 1
 
@@ -133,13 +133,13 @@ def test_integration_full_over_16_mib_is_accepted_slim_is_refused(dist):
     prepare(dist, VERSION)
     assert check_release(dist, VERSION)['full/macos-aarch64']['total'] > 16_777_216
     rewrite_skill(dist, 'slim', grow)
-    with pytest.raises(ValueError, match="bytes|budget|total"):
+    with pytest.raises(ValueError, match=r"bytes|budget|total"):
         prepare(dist, VERSION)
 
 
 def test_integration_wrong_architecture_is_refused_even_with_correct_name(dist):
     rewrite_skill(dist, 'slim', lambda f: f.update({'bin/jubarte': native_header('macos-x86_64')}))
-    with pytest.raises(ValueError, match="binary.*target"):
+    with pytest.raises(ValueError, match=r"binary.*target"):
         prepare(dist, VERSION)
 
 

@@ -72,7 +72,7 @@ def test_integration_launch_sources_resolve_to_repository_lines():
             assert (ROOT / path).is_file(), row
             count = len((ROOT / path).read_text(encoding='utf-8').splitlines())
             if 'lines ' in row[3]:
-                for first, last in re.findall(r'(\d+)(?:[–-](\d+))?', row[3]):
+                for first, last in re.findall(r'(\d+)(?:[\u2013-](\d+))?', row[3]):
                     assert 1 <= int(first) <= int(last or first) <= count, row
             else:
                 assert row[3].strip(), row
