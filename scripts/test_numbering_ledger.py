@@ -21,6 +21,13 @@ class EvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "operation evidence"):
             ledger.report(self.case, observations, "sha")
 
+    def test_report_rows_name_their_source_and_close_their_cells(self):
+        observations = {op: f"{op} observed. This check covers selected text lines only." for op in ledger.SOURCES}
+        rows = ledger.report(self.case, observations, "sha").splitlines()
+        for op, source in ledger.SOURCES.items():
+            status = "partial" if op == "render" else "witnessed"
+            self.assertIn(f"| {op} | {status} · `{source}` | {observations[op]} |", rows)
+
     def test_wrong_clause_is_rejected(self):
         self.case["clause"]["number"] = "17.9.999"
         with self.assertRaisesRegex(ValueError, "clause"):
