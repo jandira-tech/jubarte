@@ -230,6 +230,27 @@ def write_report(run, report):
     os.replace(partial, run / "report.json")
 
 
+def finalize_identities(report):
+    """Hash the measured copies again and record, under `changed_identities`,
+    each one whose bytes no longer match its snapshot. Returns that mapping;
+    an unreadable copy counts as changed only if its snapshot had a digest."""
+    changed = {}
+    for label in ("binary", "original", "modified"):
+        final_identity = identity(Path(report[label]["path"]))
+        if final_identity.get("sha256") != report[label].get("sha256"):
+            changed[label] = final_identity
+    report["changed_identities"] = changed
+    return changed
+
+
+def record_interrupted(rows, current, **extra):
+    """Append `current` as an `interrupted` row, unless its operation already
+    has a row: a signal can land after an operation's row is appended and
+    before `current` is cleared, and one execution keeps one outcome."""
+    if current is not None and not any(row["operation"] == current["operation"] for row in rows):
+        rows.append(dict(current, status="interrupted", **extra))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("original", type=Path)
@@ -294,25 +315,20 @@ def main():
             write_report(run, report)
     except (KeyboardInterrupt, Interrupted) as error:
         signum = error.args[0] if isinstance(error, Interrupted) else signal.SIGINT
-        if current is not None:
-            rows.append(dict(current, status="interrupted"))
+        record_interrupted(rows, current)
         report["interrupted_by"] = signal.Signals(signum).name
+        finalize_identities(report)
         write_report(run, report)
         return 128 + signum
     except BaseException as error:
-        if current is not None:
-            rows.append(dict(current, status="interrupted", error=repr(error)))
+        record_interrupted(rows, current, error=repr(error))
+        finalize_identities(report)
         write_report(run, report)
         raise
     finally:
         signal.signal(signal.SIGTERM, previous)
 
-    changed = {}
-    for label in ("binary", "original", "modified"):
-        final_identity = identity(Path(report[label]["path"]))
-        if final_identity.get("sha256") != report[label].get("sha256"):
-            changed[label] = final_identity
-    report["changed_identities"] = changed
+    changed = finalize_identities(report)
     write_report(run, report)
     return int(bool(changed) or any(row["status"] != "ok" for row in rows))
 

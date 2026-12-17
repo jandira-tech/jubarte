@@ -685,6 +685,12 @@ class Signing(unittest.TestCase):
         self.assertNotIn("environment", job)
         self.assertIn("zipsign", self.jobs["sign"]["needs"])
 
+    def test_zipsign_is_built_on_a_fresh_github_hosted_runner(self) -> None:
+        # `sign` runs this binary beside the key: a persistent RELEASE_RUNNER
+        # that also ran pull-request jobs could hand it a changed toolchain or
+        # install root (CodeRabbit on arthrod/jubarte#444).
+        self.assertEqual(self.jobs["zipsign"]["runs-on"], "ubuntu-latest")
+
     def test_no_other_job_can_see_a_secret(self) -> None:
         # Stronger than the BUILDS list: whatever a later edit runs, only
         # `sign` can read a secret, and `sign` runs GitHub's actions only.
@@ -1008,6 +1014,22 @@ class PyPI(unittest.TestCase):
         script = runs(self.job)
         self.assertLess(script.index("scripts/check_release_artifacts.py"),
                         script.index("uv publish"))
+
+
+class WheelSmoke(unittest.TestCase):
+    """The wheels job imports the wheel it just built before uploading it."""
+
+    def test_the_host_install_replaces_a_same_version_install(self) -> None:
+        # On a persistent RELEASE_RUNNER the interpreter may already hold this
+        # version from an earlier run; without --force-reinstall pip keeps it
+        # and the import checks the old build (CodeRabbit on arthrod/jubarte#444).
+        # The musl check installs inside a fresh `docker run` container.
+        installs = [line for line in runs(load()["jobs"]["wheels"]).splitlines()
+                    if "pip install" in line and "docker run" not in line and "sh -ec" not in line]
+        self.assertTrue(installs)
+        for line in installs:
+            with self.subTest(line=line):
+                self.assertIn("--force-reinstall", line)
 
 
 class PythonCi(unittest.TestCase):

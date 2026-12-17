@@ -283,24 +283,54 @@ pub fn reorder_deleted_paragraphs_before_inserted(dom: &mut Dom, root: NodeId) {
             while end < kids.len() && kids[end].1.is_some() {
                 end += 1;
             }
-            let run = &kids[start..end];
-            let deleted = run.iter().any(|&(_, k)| k == Some(false));
-            let inserted = run.iter().any(|&(_, k)| k == Some(true));
-            if deleted && inserted {
-                let members: Vec<NodeId> = run.iter().map(|&(k, _)| k).collect();
-                let order: Vec<NodeId> = run
-                    .iter()
-                    .filter(|&&(_, k)| k == Some(false))
-                    .chain(run.iter().filter(|&&(_, k)| k == Some(true)))
-                    .map(|&(k, _)| k)
-                    .collect();
-                let before = start.checked_sub(1).map(|i| kids[i].0);
-                let after = kids.get(end).map(|&(k, _)| k);
-                if !joins_tables(dom, before, &members, &order, after) {
-                    order_siblings(dom, container, &members, &order, after);
-                }
-            }
+            trade_run(dom, container, &kids, start, end);
             start = end;
+        }
+    }
+}
+
+/// Write the whole-revised blocks `kids[start..end]` deleted first. When
+/// that would set two tables side by side (#1826), the tables keep their
+/// places and each table-free stretch between them trades alone, with the
+/// tables beside it as its neighbours: a stretch holds no table, so it
+/// cannot join two, and one conflicting pair no longer blocks the
+/// paragraph trades around it (CodeRabbit on arthrod/jubarte#444).
+fn trade_run(
+    dom: &mut Dom,
+    container: NodeId,
+    kids: &[(NodeId, Option<bool>)],
+    start: usize,
+    end: usize,
+) {
+    let run = &kids[start..end];
+    let deleted = run.iter().any(|&(_, k)| k == Some(false));
+    let inserted = run.iter().any(|&(_, k)| k == Some(true));
+    if !(deleted && inserted) {
+        return;
+    }
+    let members: Vec<NodeId> = run.iter().map(|&(k, _)| k).collect();
+    let order: Vec<NodeId> = run
+        .iter()
+        .filter(|&&(_, k)| k == Some(false))
+        .chain(run.iter().filter(|&&(_, k)| k == Some(true)))
+        .map(|&(k, _)| k)
+        .collect();
+    let before = start.checked_sub(1).map(|i| kids[i].0);
+    let after = kids.get(end).map(|&(k, _)| k);
+    if !joins_tables(dom, before, &members, &order, after) {
+        order_siblings(dom, container, &members, &order, after);
+        return;
+    }
+    let mut stretch = start;
+    for i in start..=end {
+        if i == end || dom.name_is(kids[i].0, &W::tbl()) {
+            // A stretch holds no table, so it never joins two and its own
+            // call stops at `order_siblings`; a run with no table never
+            // joins two either, so a stretch is never the whole run.
+            if i > stretch && (stretch, i) != (start, end) {
+                trade_run(dom, container, kids, stretch, i);
+            }
+            stretch = i + 1;
         }
     }
 }

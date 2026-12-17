@@ -34,6 +34,13 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
 def validate(case):
+    """Check the pilot manifest against the checker's closed lists.
+
+    `case` is the parsed case.json. Raises ValueError for an unknown or missing
+    field, a clause other than CLAUSE, a missing implementation source, or
+    expected lines that are missing, blank or repeated: the manifest names
+    fixtures and expected lines only, never claims, sources or statuses.
+    """
     fields = {"clause", "original", "revised", "word_rejected_pdf", "read_lines", "reject_lines", "render_lines"}
     if set(case) != fields:
         raise ValueError("unknown or missing manifest fields")
@@ -52,6 +59,12 @@ def validate(case):
 
 
 def verified(base, entry, snapshot):
+    """Copy the fixture `entry` (a `path` under `base` and its `sha256`) to
+    `snapshot` and return `snapshot`.
+
+    Raises OSError when the fixture is missing and ValueError when its bytes
+    do not match the pinned digest; the replay reads the private copy only.
+    """
     path = base / entry["path"]
     contents = path.read_bytes()
     if hashlib.sha256(contents).hexdigest() != entry["sha256"]:
@@ -61,6 +74,7 @@ def verified(base, entry, snapshot):
 
 
 def binary_digest(binary):
+    """SHA-256 of the executable at `binary`, read in 1 MiB blocks."""
     digest = hashlib.sha256()
     with binary.open("rb") as stream:
         while chunk := stream.read(1024 * 1024):
@@ -69,6 +83,8 @@ def binary_digest(binary):
 
 
 def verify_executable(binary, digest):
+    """Raise ValueError when `binary` no longer hashes to `digest`, so a
+    report never names an executable that changed during the replay."""
     if binary_digest(binary) != digest:
         raise ValueError(f"executable changed during replay: {binary}")
 
@@ -80,6 +96,12 @@ def normalized(line, keep_indent=False):
 
 
 def require_lines(text, expected, keep_indent=False):
+    """Require each of the `expected` lines exactly once in `text`, in order.
+
+    Lines are compared after normalized(); `keep_indent` keeps an agent
+    view's leading indent. Raises ValueError for a missing, repeated or
+    out-of-order line.
+    """
     lines = [normalized(line, keep_indent) for line in text.splitlines()]
     counts = Counter(lines)
     for line in expected:
@@ -90,6 +112,8 @@ def require_lines(text, expected, keep_indent=False):
 
 
 def run(*argv):
+    """Run `argv` and return its standard output; raises CalledProcessError
+    on a non-zero exit."""
     return subprocess.run(argv, check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
@@ -127,6 +151,12 @@ def numbering_signature(para, numbering):
 
 
 def paragraphs(docx, revision=None):
+    """Text-bearing top-level body paragraphs of `docx` as
+    `(text, numbering signature, numId)` tuples.
+
+    With `revision` set to `ins` or `del`, only the text inside that kind of
+    revision mark counts. Raises ValueError for a package without a body.
+    """
     with zipfile.ZipFile(docx) as package:
         body = ET.fromstring(package.read("word/document.xml")).find(W + "body")
         numbering = ET.fromstring(package.read("word/numbering.xml"))
@@ -162,6 +192,11 @@ def same_instances(action, pairs):
 
 
 def check_redline(redline, original, revised):
+    """Check that the redline's inserted and deleted numbered paragraphs keep
+    their sources' numbering signatures, and that distinct source numbering
+    instances stay distinct. `original` and `revised` are paragraphs() rows;
+    raises ValueError on the first mismatch.
+    """
     pairs = []
     for mark, source, expected in (
         ("ins", revised, INSERTED_TEXT),
@@ -178,16 +213,28 @@ def check_redline(redline, original, revised):
 
 
 def check_settlement(action, source, actual):
+    """Check that the accepted or rejected document (`actual`) has the source's
+    text-bearing paragraphs in order, with the same numbering signatures and a
+    one-to-one map of numbering instances. Raises ValueError otherwise.
+    """
     if not source or [row[:2] for row in source] != [row[:2] for row in actual]:
         raise ValueError(f"{action}: text-bearing paragraphs or resolved numbering differ from source")
     same_instances(action, [(before[2], after[2]) for before, after in zip(source, actual, strict=True)])
 
 
 def labels(lines):
+    """`lines` as inline code, comma-separated, for a report cell."""
     return ", ".join(f"`{line}`" for line in lines)
 
 
 def replay(case, binary, corpus, word, work):
+    """Run the five operations on private copies under `work` and return one
+    bounded observation per operation, keyed in SOURCES order.
+
+    `corpus` holds the pinned pair and `word` the Word reference PDF. Raises
+    ValueError (or the subprocess and parse errors main() reports) as soon as
+    one check fails, so a partial replay never yields observations.
+    """
     validate(case)
     original = verified(corpus, case["original"], work / "original.docx")
     revised = verified(corpus, case["revised"], work / "revised.docx")
@@ -237,6 +284,11 @@ def replay(case, binary, corpus, word, work):
 
 
 def report(case, observations, binary_digest):
+    """The Markdown report: one row per operation with its status, the
+    checker's source reference and the observation, then the executable and
+    fixture digests. Raises ValueError unless every operation in SOURCES has
+    an observation, in order.
+    """
     if list(observations) != list(SOURCES):
         raise ValueError("incomplete operation evidence")
     title = case["clause"]
@@ -257,6 +309,8 @@ def report(case, observations, binary_digest):
 
 
 def main():
+    """Replay the pilot with the executable and corpora named on the command
+    line and print the report; the executable is hashed before and after."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--corpus", type=Path, default=ROOT / "tests/corpus/bench")

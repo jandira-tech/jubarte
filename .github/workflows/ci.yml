@@ -645,8 +645,7 @@ jobs:
           python3 -m coverage report --fail-under=90
       - name: Benchmark diagnostics and numbering ledger controls
         run: |
-          python3 -m unittest discover -s scripts -p test_profile_document.py
-          python3 -m unittest discover -s scripts -p test_numbering_ledger.py
+          PYTHONPATH=scripts python3 -m pytest -q scripts/test_profile_document.py scripts/test_numbering_ledger.py
       - run: python3 scripts/test_check_release_info.py
       - run: python3 scripts/test_library_readmes.py
       # The README gate itself, on every PR: docs.yml runs it only when its

@@ -7,7 +7,7 @@ Run from the repository root with Python 3, Poppler's `pdftotext`, the bench sub
 
 ```sh
 cargo build --locked --release --bin jubarte
-python3 -m unittest discover -s scripts -p test_numbering_ledger.py
+PYTHONPATH=scripts python3 -m pytest -q scripts/test_numbering_ledger.py
 python3 scripts/numbering_ledger.py --binary target/release/jubarte \
     --word-corpus ../neurotic_docx_bench/corpus/word
 ```

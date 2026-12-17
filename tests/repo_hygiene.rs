@@ -245,14 +245,26 @@ fn tracked_files() -> Option<Vec<(String, PathBuf)>> {
 /// checkout writes CRLF line ends, a byte more per line), so the size
 /// tests read the stored blobs and give one answer everywhere. Staged
 /// content counts; a submodule (a commit, not a blob) does not.
-fn stored_sizes() -> Option<BTreeMap<String, u64>> {
-    let staged = Command::new("git")
+///
+/// `Ok(None)` only where there is no git checkout to read (`git ls-files`
+/// cannot run or refuses), the skip the module documents. Once the index
+/// is listed, a blob query that fails is an `Err`: a budget check must
+/// never pass because the sizes could not be read (CodeRabbit on
+/// arthrod/jubarte#444).
+fn stored_sizes() -> Result<Option<BTreeMap<String, u64>>, String> {
+    stored_sizes_in(&root())
+}
+
+fn stored_sizes_in(dir: &Path) -> Result<Option<BTreeMap<String, u64>>, String> {
+    let Ok(staged) = Command::new("git")
         .args(["ls-files", "-s", "-z"])
-        .current_dir(root())
+        .current_dir(dir)
         .output()
-        .ok()?;
+    else {
+        return Ok(None);
+    };
     if !staged.status.success() {
-        return None;
+        return Ok(None);
     }
     // "<mode> <object> <stage>\t<name>"
     let entries: Vec<(String, String)> = String::from_utf8_lossy(&staged.stdout)
@@ -266,36 +278,92 @@ fn stored_sizes() -> Option<BTreeMap<String, u64>> {
         })
         .collect();
     let mut child = Command::new("git")
-        .args(["cat-file", "--batch-check=%(objectsize)"])
-        .current_dir(root())
+        .args(["cat-file", "--batch-check=%(objectname) %(objectsize)"])
+        .current_dir(dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .ok()?;
+        .map_err(|error| format!("git cat-file did not start: {error}"))?;
     let input: String = entries
         .iter()
         .map(|(_, object)| format!("{object}\n"))
         .collect();
-    let mut stdin = child.stdin.take()?;
+    let mut stdin = child
+        .stdin
+        .take()
+        .ok_or("git cat-file has no standard input")?;
     // Write from another thread: git answers while it reads, and a full
     // pipe on either side would otherwise stall both.
     let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
-    let out = child.wait_with_output().ok()?;
-    writer.join().ok()?.ok()?;
+    let out = child
+        .wait_with_output()
+        .map_err(|error| format!("git cat-file failed: {error}"))?;
+    writer
+        .join()
+        .map_err(|_| "the git cat-file writer panicked".to_owned())?
+        .map_err(|error| format!("writing to git cat-file failed: {error}"))?;
     if !out.status.success() {
-        return None;
+        return Err(format!("git cat-file exited with {}", out.status));
     }
-    let sizes: Vec<u64> = String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .map(|line| line.trim().parse().ok())
-        .collect::<Option<_>>()?;
-    (sizes.len() == entries.len()).then(|| {
-        entries
-            .into_iter()
-            .map(|(name, _)| name)
-            .zip(sizes)
-            .collect()
-    })
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let lines: Vec<&str> = stdout.lines().collect();
+    if lines.len() != entries.len() {
+        return Err(format!(
+            "git cat-file answered {} of {} objects",
+            lines.len(),
+            entries.len()
+        ));
+    }
+    entries
+        .into_iter()
+        .zip(lines)
+        .map(|((name, _), line)| {
+            // "<object> <size>", or "<object> missing" for an absent blob.
+            let size = line
+                .rsplit_once(' ')
+                .and_then(|(_, size)| size.parse().ok())
+                .ok_or_else(|| format!("no stored size for {name}: {line}"))?;
+            Ok((name, size))
+        })
+        .collect::<Result<_, String>>()
+        .map(Some)
+}
+
+/// The sizes of an index whose blobs exist, and an error, never a skip,
+/// for an index entry whose blob is missing from the object store.
+#[test]
+fn a_failed_blob_query_is_an_error_not_a_skip() {
+    let dir = tempfile::tempdir().expect("temporary directory");
+    let git = |args: &[&str]| {
+        let status = Command::new("git")
+            .args(args)
+            .current_dir(dir.path())
+            .stdout(Stdio::null())
+            .status()
+            .expect("git runs");
+        assert!(status.success(), "git {args:?}");
+    };
+    git(&["init", "-q"]);
+    fs::write(dir.path().join("present.txt"), "twelve bytes").expect("write");
+    git(&["add", "present.txt"]);
+    let sizes = stored_sizes_in(dir.path())
+        .expect("the blob query succeeds")
+        .expect("a git checkout is read, not skipped");
+    assert_eq!(sizes.get("present.txt"), Some(&12));
+    git(&[
+        "update-index",
+        "--add",
+        "--cacheinfo",
+        "100644,1111111111111111111111111111111111111111,missing.txt",
+    ]);
+    let error = stored_sizes_in(dir.path()).expect_err("a missing blob is an error");
+    assert!(error.contains("missing.txt"), "{error}");
+    let outside = tempfile::tempdir().expect("temporary directory");
+    assert_eq!(
+        stored_sizes_in(outside.path()).ok(),
+        Some(None),
+        "no checkout is the one skip"
+    );
 }
 
 fn under(name: &str, folders: &[&str]) -> bool {
@@ -327,7 +395,9 @@ fn the_top_level_holds_only_listed_entries() {
 
 #[test]
 fn no_large_file_outside_the_listed_folders() {
-    let Some(sizes) = stored_sizes() else { return };
+    let Some(sizes) = stored_sizes().expect("read staged Git blob sizes") else {
+        return;
+    };
     let found: Vec<String> = sizes
         .iter()
         .filter(|(name, _)| !under(name, LARGE_FILES))
@@ -339,7 +409,9 @@ fn no_large_file_outside_the_listed_folders() {
 
 #[test]
 fn the_tree_stays_within_its_size_budgets() {
-    let Some(sizes) = stored_sizes() else { return };
+    let Some(sizes) = stored_sizes().expect("read staged Git blob sizes") else {
+        return;
+    };
     let mut total = 0u64;
     let mut folders: BTreeMap<&str, u64> = BTreeMap::new();
     for (name, &size) in &sizes {

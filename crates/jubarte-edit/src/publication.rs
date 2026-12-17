@@ -245,9 +245,11 @@ impl OutputRoot {
         Ok(output)
     }
 
-    /// Inspect at most `limit` entries, counting skipped names and errors too.
+    /// Inspect at most `limit` entries, counting skipped names too.
     /// Returns entries, visits consumed, and whether the budget stopped the scan.
     /// Each path component is opened without following symlinks, from this root.
+    /// A failed directory read is an error, even with a `limit` of 0; an entry
+    /// whose metadata or name cannot be read is skipped.
     pub fn list_directory(
         &self,
         relative: &Path,
@@ -260,31 +262,18 @@ impl OutputRoot {
                 dir = open_dir_nofollow(&dir, Path::new(component.as_os_str()))?;
             }
         }
-        let mut entries = Vec::new();
-        let mut visits = 0;
-        for item in dir.entries()? {
-            if visits == limit {
-                return Ok((entries, visits, true));
-            }
-            visits += 1;
-            let Ok(entry) = item else { continue };
-            let Ok(metadata) = entry.metadata() else {
-                continue;
-            };
+        scan_directory(dir.entries()?, limit, |entry| {
+            let metadata = entry.metadata().ok()?;
             if metadata.is_symlink() || !(metadata.is_dir() || metadata.is_file()) {
-                continue;
+                return None;
             }
-            let Ok(name) = entry.file_name().into_string() else {
-                continue;
-            };
-            entries.push(DirectoryEntry {
-                name,
+            Some(DirectoryEntry {
+                name: entry.file_name().into_string().ok()?,
                 directory: metadata.is_dir(),
                 size: metadata.len(),
                 modified: metadata.modified().ok().map(|time| time.into_std()),
-            });
-        }
-        Ok((entries, visits, false))
+            })
+        })
     }
 
     /// Read a confined file without reopening the root by pathname.
@@ -1408,10 +1397,78 @@ fn staging_suffix() -> String {
     format!("{one:016x}{two:016x}")
 }
 
+/// Walk a directory listing for [`OutputRoot::list_directory`]: visit at most
+/// `limit` items, keeping what `keep` accepts. A failed read of the listing
+/// itself is returned before the budget is checked, so the zero-limit probe
+/// still sees it; std ends a listing after such an error, and skipping it
+/// would answer a short listing as if it were whole (CodeRabbit on
+/// arthrod/jubarte#444).
+fn scan_directory<T>(
+    items: impl Iterator<Item = io::Result<T>>,
+    limit: usize,
+    mut keep: impl FnMut(T) -> Option<DirectoryEntry>,
+) -> io::Result<(Vec<DirectoryEntry>, usize, bool)> {
+    let mut entries = Vec::new();
+    let mut visits = 0;
+    for item in items {
+        let item = item?;
+        if visits == limit {
+            return Ok((entries, visits, true));
+        }
+        visits += 1;
+        entries.extend(keep(item));
+    }
+    Ok((entries, visits, false))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::BTreeMap;
+
+    fn listed(name: &str) -> Option<DirectoryEntry> {
+        Some(DirectoryEntry {
+            name: name.to_owned(),
+            directory: false,
+            size: 0,
+            modified: None,
+        })
+    }
+
+    fn read_error() -> io::Error {
+        io::Error::other("directory read failed")
+    }
+
+    #[test]
+    fn a_failed_directory_read_fails_the_listing_even_the_zero_limit_probe() {
+        for limit in [0, 1, 5] {
+            let items = vec![Err(read_error()), Ok("a")].into_iter();
+            assert!(
+                scan_directory(items, limit, listed).is_err(),
+                "limit {limit}"
+            );
+        }
+        let items = vec![Ok("a"), Err(read_error())].into_iter();
+        assert!(scan_directory(items, 5, listed).is_err());
+    }
+
+    #[test]
+    fn readable_and_empty_listings_keep_their_budget_answer() {
+        let empty = std::iter::empty::<io::Result<&str>>();
+        let (entries, visits, truncated) = scan_directory(empty, 0, listed).expect("empty");
+        assert!(entries.is_empty() && visits == 0 && !truncated);
+        let items = vec![Ok("a"), Ok("b")].into_iter();
+        let (_, visits, truncated) = scan_directory(items, 0, listed).expect("probe");
+        assert_eq!((visits, truncated), (0, true));
+        let items = vec![Ok("a"), Ok("skip"), Ok("b")].into_iter();
+        let keep = |name: &str| (name != "skip").then(|| listed(name)).flatten();
+        let (entries, visits, truncated) = scan_directory(items, 5, keep).expect("listing");
+        let names: Vec<_> = entries.into_iter().map(|entry| entry.name).collect();
+        assert_eq!(
+            (names, visits, truncated),
+            (vec!["a".to_owned(), "b".to_owned()], 3, false)
+        );
+    }
 
     // Review of #291 (CodeAnt): a root whose identity changed between the
     // lookup and the open is refused before staging touches it.

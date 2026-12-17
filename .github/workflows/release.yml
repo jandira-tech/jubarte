@@ -495,7 +495,7 @@ jobs:
           pathlib.Path(os.environ["RUNNER_TEMP"], "wheel-requirements.txt").write_text(
               f"{wheel.as_posix()} --hash=sha256:{digest}\n")
           PY
-          python -m pip install --no-index --no-deps --only-binary :all: --require-hashes \
+          python -m pip install --force-reinstall --no-index --no-deps --only-binary :all: --require-hashes \
             -r "$RUNNER_TEMP/wheel-requirements.txt"
           python -c "import jubarte as j; print(j.capabilities()['engine_version'])"
       - if: matrix.manylinux == 'musllinux_1_2'
@@ -544,11 +544,14 @@ jobs:
 
   # zipsign, built on a machine that never sees the signing key. Its
   # dependencies' build scripts run here; a process one of them left
-  # behind dies with this job instead of reading the key in `sign`.
+  # behind dies with this job instead of reading the key in `sign`. Always
+  # a fresh GitHub-hosted runner, never RELEASE_RUNNER: `sign` runs this
+  # binary beside the key, so no earlier job may have touched the machine
+  # that built it.
   zipsign:
     name: build zipsign
     needs: version
-    runs-on: "${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}"
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     env:

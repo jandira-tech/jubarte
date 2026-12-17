@@ -1100,6 +1100,36 @@ fn a_trade_never_sets_two_tables_side_by_side() {
     );
 }
 
+/// A run whose whole trade would set two tables side by side still trades
+/// its table-free stretches: the tables stay where they are and each
+/// stretch between them reads deleted first (CodeRabbit on
+/// arthrod/jubarte#444). `ins p1, del p2, del tblA, ins p3, del tblB`:
+/// the whole trade would join `tblA` and `tblB`, but `p1` and `p2` still
+/// trade, as they did before tables joined the run.
+#[test]
+fn a_run_that_would_join_tables_still_trades_its_table_free_stretches() {
+    let deleted = |cell: &str| table_rows(&["del"], &[cell]);
+    let (mut dom, root) = document(&format!(
+        "{}{}{}{}{}",
+        whole("ins", 1, "p1"),
+        whole("del", 2, "p2"),
+        deleted("tblA"),
+        whole("ins", 3, "p3"),
+        deleted("tblB")
+    ));
+    reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+    let body = body(&dom, root);
+    assert_eq!(
+        children(&dom, body),
+        ["p", "p", "tbl", "p", "tbl", "sectPr"]
+    );
+    assert_eq!(texts(&dom, body), ["p2", "p1", "p3"]);
+    // Idempotent.
+    let once = dom.serialize_element(root);
+    reorder_deleted_paragraphs_before_inserted(&mut dom, root);
+    assert_eq!(dom.serialize_element(root), once);
+}
+
 // ---- the indentation between two paragraphs is no boundary ----
 
 /// The body, the text box and the content control of `root`.

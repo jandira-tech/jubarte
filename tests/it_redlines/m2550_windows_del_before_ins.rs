@@ -756,9 +756,11 @@ fn table(rows: &[&[&str]]) -> String {
     xml
 }
 
-/// `D-tbl` / `I-tbl` for a table whose every row is deleted / inserted,
-/// `?-tbl` for any other table, and the paragraph labels of [`blocks`];
-/// each block directly under the body.
+/// `D-tbl` / `I-tbl` for a table whose every row is deleted / inserted and
+/// whose every cell paragraph is wholly deleted / inserted, the production
+/// classifier's rule (CodeRabbit on arthrod/jubarte#444); `?-tbl` for any
+/// other table, and the paragraph labels of [`blocks`]; each block directly
+/// under the body.
 fn body_blocks(dom: &Dom, root: NodeId) -> Vec<String> {
     let body = dom.element(root, &W::body()).unwrap();
     dom.elements(body, None)
@@ -766,15 +768,16 @@ fn body_blocks(dom: &Dom, root: NodeId) -> Vec<String> {
         .filter_map(|b| {
             if dom.name_is(b, &W::tbl()) {
                 let rows = dom.descendants(b, Some(&W::tr()));
-                let row_has = |rev: &XName| {
+                let cells = dom.descendants(b, Some(&W::p()));
+                let whole_table = |rev: &XName, inserted: bool| {
                     rows.iter().all(|&tr| {
                         dom.element(tr, &W::tr_pr())
                             .is_some_and(|trpr| dom.element(trpr, rev).is_some())
-                    })
+                    }) && cells.iter().all(|&p| whole(dom, p) == Some(inserted))
                 };
-                let label = if row_has(&W::del()) {
+                let label = if whole_table(&W::del(), false) {
                     'D'
-                } else if row_has(&W::ins()) {
+                } else if whole_table(&W::ins(), true) {
                     'I'
                 } else {
                     '?'
