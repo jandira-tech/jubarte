@@ -179,7 +179,8 @@ def _wheel_tags_for_binary_row(row: dict, wheels_by_artifact: dict[str, dict]) -
     for tag in REQUIRED_WHEEL_TAGS:
         artifact = wheel_artifact(tag)
         wheel = wheels_by_artifact.get(artifact)
-        if wheel is None or wheel.get("os") != row.get("os"):
+        # Compare where each row runs, not how its label is spelled.
+        if wheel is None or resolve_runner(wheel.get("os")) != resolve_runner(row.get("os")):
             continue
         wheel_family, wheel_arch = label_platform(artifact)
         if WHEEL_OS[wheel_family] == family and wheel_arch == arch:
@@ -1118,6 +1119,21 @@ class BinaryReleaseMatrix(unittest.TestCase):
         self.assertIn("linux-aarch64", joined)
         self.assertIn("x86_64-unknown-linux-gnu", joined)
         self.assertEqual(binary_matrix_problems(text), [])
+
+    def test_a_literal_runner_matches_the_wheel_rows_release_runner_expression(self) -> None:
+        """A binaries row naming `ubuntu-latest` outright runs where the wheels
+        row's `${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}` resolves: the
+        two still pair (CodeAnt on arthrod/jubarte#444)."""
+        text = WORKFLOW.read_text(encoding="utf-8")
+        needle = (
+            "          - os: \"${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}\"\n"
+            "            target: x86_64-unknown-linux-gnu\n"
+        )
+        self.assertEqual(text.count(needle), 1)
+        mutated = text.replace(needle, needle.replace(
+            "\"${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}\"", "ubuntu-latest"), 1)
+        self.assertNotEqual(mutated, text)
+        self.assertEqual(binary_matrix_problems(mutated), [])
 
 
 class LinuxLibcFloor(unittest.TestCase):

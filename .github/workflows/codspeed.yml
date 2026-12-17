@@ -7,9 +7,10 @@ name: CodSpeed
 # The criterion benches (benches/*.rs) measured by CodSpeed on every pull
 # request and on main, which records the baseline pull requests compare
 # against. Two instruments: CPU simulation (deterministic instruction
-# counts, flame graphs) on a GitHub-hosted runner, and wall time on
-# CodSpeed's bare-metal macro runner. Actions are pinned to commit SHAs as
-# in ci.yml.
+# counts, flame graphs) on the Linux runner ci.yml picks (a fork's pull
+# request always on GitHub-hosted ubuntu-latest, otherwise vars.LINUX_RUNNER,
+# else the self-hosted pool), and wall time on CodSpeed's bare-metal macro
+# runner. Actions are pinned to commit SHAs as in ci.yml.
 
 on:
   push:
@@ -36,12 +37,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - mode: simulation
-            runner: self-hosted
-          - mode: walltime
-            runner: codspeed-macro
-    runs-on: ${{ matrix.runner }}
+        # The macro runners serve jandira-tech alone: a fork's copy of this
+        # workflow measures simulation only, instead of queueing for a runner
+        # that never comes.
+        mode: ${{ fromJSON(github.repository == 'jandira-tech/jubarte' && '["simulation", "walltime"]' || '["simulation"]') }}
+    runs-on: ${{ matrix.mode == 'walltime' && 'codspeed-macro' || (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') }}
     permissions:
       contents: read
       # OIDC authentication with CodSpeed: no token secret.
