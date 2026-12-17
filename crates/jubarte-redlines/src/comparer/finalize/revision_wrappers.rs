@@ -425,20 +425,10 @@ fn same_kind(kinds: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
 /// carries (#2555). A run that reaches `p`, or an opposite-kind wrapper,
 /// first is not covered.
 fn run_covered_by(dom: &Dom, r: NodeId, p: NodeId, wrapper: &XName, other: &XName) -> bool {
-    let mut cur = dom.parent(r);
-    while let Some(node) = cur {
-        if node == p {
-            return false;
-        }
-        if dom.name_is(node, other) {
-            return false;
-        }
-        if dom.name_is(node, wrapper) {
-            return true;
-        }
-        cur = dom.parent(node);
-    }
-    false
+    dom.ancestors(r, None)
+        .into_iter()
+        .find(|&node| node == p || dom.name_is(node, wrapper) || dom.name_is(node, other))
+        .is_some_and(|node| node != p && dom.name_is(node, wrapper))
 }
 
 /// Move `order`, a permutation of the adjacent children `run` of `parent`,
