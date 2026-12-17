@@ -957,8 +957,8 @@ app_release --preflight
 # and steps 11's lists, SHA-pinned actions, the publish jobs in the release
 # environment with the only id-token grants — is scripts/test_release_workflow.py,
 # on the scripts' floor. What it cannot read lives in GitHub's settings.
-uv run -q --no-project --python 3.12 --with pyyaml python scripts/test_release_workflow.py >/dev/null 2>&1 \
-  || die "release.yml fails its review — run: uv run --no-project --python 3.12 --with pyyaml python scripts/test_release_workflow.py"
+uv run -q --no-project --no-build --python 3.12 --with pyyaml python scripts/test_release_workflow.py >/dev/null 2>&1 \
+  || die "release.yml fails its review — run: uv run --no-project --no-build --python 3.12 --with pyyaml python scripts/test_release_workflow.py"
 gh api repos/jandira-tech/jubarte/environments/release >/dev/null 2>&1 \
   || die "no \`release\` environment on GitHub — the registries trust release.yml in that environment (#1642)"
 # The signing key is a secret of the `signing` environment, which release.yml's
@@ -1036,7 +1036,7 @@ step "jubarte-python/mcp/pyproject.toml (the jubarte-mcp launcher) → $VER, pin
 # The market manifests (#336): the root's portable ones (Gemini extension,
 # Claude and Codex plugins, .mcp.json, server.json, Dockerfile) and the
 # per-target wrappers under packaging/generated/ all name the version.
-uv run -q --no-project --python 3.12 python scripts/gen_market_manifests.py >/dev/null \
+uv run -q --no-project --no-build --python 3.12 python scripts/gen_market_manifests.py >/dev/null \
   || die "scripts/gen_market_manifests.py failed"
 step "market manifests → $VER (scripts/gen_market_manifests.py)"
 (cd jubarte-wasm/npm && npm pkg set "version=$VER" >/dev/null)
@@ -1360,7 +1360,7 @@ if [ "$SKIP_GATES" = 0 ]; then
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
   # The script tests run on the scripts' floor, Python 3.12 (ruff.toml
   # targets py312), not on whatever python3 this machine has.
-  py312=(uv run -q --no-project --python 3.12 python)
+  py312=(uv run -q --no-project --no-build --python 3.12 python)
   "${py312[@]}" scripts/test_convert_sweep.py
   "${py312[@]}" scripts/test_release_sh.py
   "${py312[@]}" scripts/test_semver_lints.py
@@ -1373,7 +1373,7 @@ if [ "$SKIP_GATES" = 0 ]; then
   "${py312[@]}" tools/test_parity_ladder.py
   "${py312[@]}" scripts/test_criterion_abab.py
   # the parity tool (tools/parity) keeps its tests in pytest form
-  uv run -q --no-project --python 3.12 --with pytest python -m pytest -q -p no:cacheprovider tools/parity >/dev/null
+  uv run -q --no-project --no-build --python 3.12 --with pytest python -m pytest -q -p no:cacheprovider tools/parity >/dev/null
   "${py312[@]}" scripts/test_library_readmes.py
   "${py312[@]}" scripts/test_api_snapshot.py
   # Python bindings: build the extension from this checkout and run pytest.
@@ -1381,7 +1381,7 @@ if [ "$SKIP_GATES" = 0 ]; then
   # the release commit (step 8), so the tree stays clean for a resumed run.
   (cd jubarte-python \
     && uv run --no-build --with maturin==1.16.0 maturin develop --release >/dev/null \
-    && uv run --with pytest pytest -q)
+    && uv run --no-build --with pytest pytest -q)
   # every package folder carries the root LICENSE and NOTICE, and the
   # THIRD_PARTY_NOTICES.md beside each file adapted from another project
   # lists it

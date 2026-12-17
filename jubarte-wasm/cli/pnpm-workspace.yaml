@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
+# SPDX-License-Identifier: Apache-2.0
+
+# The CLI runs on the jubarte-wasm of its own checkout: built by
+# jubarte-wasm/build-npm.sh into ../npm, the package a release publishes
+# first. The lockfile then pins the one dependency without the registry.
+overrides:
+  jubarte-wasm: link:../npm

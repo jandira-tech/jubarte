@@ -39,7 +39,7 @@ mkdir -p "$1"
 OUT=$(cd "$1" && pwd)
 
 echo "== maturin develop --release (jubarte-python)"
-(cd "$ROOT/jubarte-python" && uv run --with maturin maturin develop --release)
+(cd "$ROOT/jubarte-python" && uv run --no-build --with maturin maturin develop --release)
 
 # a fresh package folder: wasm-pack must not build over a previous run's
 # files, and ENGINE_COMMIT.txt must be this run's

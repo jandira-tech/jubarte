@@ -108,6 +108,24 @@ class NoSourceBuilds(unittest.TestCase):
             with self.subTest(call=call):
                 self.assertIn("--no-build ", call)
 
+    def test_every_uv_run_refuses_source_builds(self) -> None:
+        # Every dependency uv fetches for a step comes as a wheel (pytest,
+        # pyyaml, maturin); uv run still builds the project it runs in.
+        # One logical line per command: a trailing backslash continues it.
+        logical = RELEASE_SH.read_text().replace("\\\n", " ").splitlines()
+        calls = [
+            " ".join(line.split())
+            for line in logical
+            if re.search(r"(?:^|[\s(=&])uv run ", line)
+            and not line.lstrip().startswith(("#", "before|", "after|"))
+            and "|" not in line.split("uv run", 1)[0]
+        ]
+        runs = [run for call in calls for run in call.split("uv run ")[1:]]
+        self.assertGreaterEqual(len(runs), 7, runs)
+        for run in runs:
+            with self.subTest(run=run):
+                self.assertTrue("--no-build " in run or "--no-build-package " in run, run)
+
 
 class ResumeDryRuns(unittest.TestCase):
     """A resumed release must not die in step 5 on a registry that already

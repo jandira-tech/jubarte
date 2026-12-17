@@ -1,0 +1,16 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+overrides:
+  jubarte-wasm: link:../npm
+
+importers:
+
+  .:
+    dependencies:
+      jubarte-wasm:
+        specifier: link:../npm
+        version: link:../npm

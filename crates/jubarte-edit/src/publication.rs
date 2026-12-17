@@ -1259,12 +1259,15 @@ impl Backend for FsBackend<'_> {
                 .write_all(STAGING_MAGIC)?;
         }
         // The staged inode becomes the output: private staging (the MCP
-        // server) keeps it 0o600, an ordinary publish gets the umask's mode.
-        #[cfg(unix)]
-        if self.staging.is_none() {
-            use cap_std::fs::OpenOptionsExt;
-            options.mode(0o666);
-        }
+        // server) keeps it 0o600, an ordinary publish gets the platform's
+        // default creation mode less the umask, as `File::create` does.
+        let options = if self.staging.is_none() {
+            let mut ordinary = OpenOptions::new();
+            ordinary.read(true).write(true).create_new(true);
+            ordinary
+        } else {
+            options
+        };
         staged.file = Some(
             staged
                 .scratch

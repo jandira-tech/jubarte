@@ -475,7 +475,7 @@ impl HashXmlBuf {
     fn new() -> Self {
         use sha1::Digest;
         Self {
-            hasher: sha1::Sha1::new(),
+            hasher: sha1::Sha1::new(), // NOSONAR: PowerTools pt:SHA1Hash content key, not security
             open: String::with_capacity(256),
             past_root_open: false,
         }

@@ -13,6 +13,11 @@
 //! path (`AtomHash`), the comparison-unit word hash, and the JSON block
 //! hash. CLI: every `jubarte` subcommand that hashes a block of text uses
 //! [`sha1_hex`].
+//!
+//! SHA-1 here is a content key, never a security primitive: the comparer
+//! correlates blocks by the `pt:SHA1Hash` values Open-Xml-PowerTools'
+//! WmlComparer (`AddSha1HashToBlockLevelContent`) stamps, so the digest is
+//! kept as upstream defines it.
 
 use sha1::{Digest, Sha1};
 
@@ -41,7 +46,7 @@ pub fn sha1_hex(s: &str) -> String {
 /// inline-atom-hash path (`AtomHash`) stores this directly instead of the
 /// 40-char hex `String`.
 pub fn sha1_digest(bytes: &[u8]) -> [u8; 20] {
-    let mut hasher = Sha1::new();
+    let mut hasher = Sha1::new(); // NOSONAR: PowerTools pt:SHA1Hash content key, not security
     hasher.update(bytes);
     hasher.finalize().into()
 }
@@ -98,7 +103,7 @@ pub fn sha1_hex_of_digest_hexes<'a, I>(digests: I) -> String
 where
     I: IntoIterator<Item = &'a [u8; 20]>,
 {
-    let mut hasher = Sha1::new();
+    let mut hasher = Sha1::new(); // NOSONAR: PowerTools pt:SHA1Hash content key, not security
     for d in digests {
         hasher.update(hex_encode_20(d));
     }
@@ -108,7 +113,7 @@ where
 /// Lowercase-hex SHA-1 of `bytes`. Port of
 /// `SHA1HashStringForByteArray`.
 pub fn sha1_hex_bytes(bytes: &[u8]) -> String {
-    let mut hasher = Sha1::new();
+    let mut hasher = Sha1::new(); // NOSONAR: PowerTools pt:SHA1Hash content key, not security
     hasher.update(bytes);
     hex_string_from_bytes(&hasher.finalize())
 }
@@ -121,7 +126,7 @@ pub fn sha1_hex_parts<'a, I>(parts: I) -> String
 where
     I: IntoIterator<Item = &'a str>,
 {
-    let mut hasher = Sha1::new();
+    let mut hasher = Sha1::new(); // NOSONAR: PowerTools pt:SHA1Hash content key, not security
     for p in parts {
         hasher.update(p.as_bytes());
     }

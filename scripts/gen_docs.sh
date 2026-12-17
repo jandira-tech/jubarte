@@ -64,7 +64,7 @@ PY=$ROOT/jubarte-python/.venv/bin/python
 if [ ! -x "$PY" ] || ! "$PY" -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("jubarte") is None)'; then
   command -v uv >/dev/null \
     || { echo "error: uv not found and $PY cannot find jubarte" >&2; exit 1; }
-  uv run --directory jubarte-python --with maturin maturin develop --release
+  uv run --directory jubarte-python --no-build --with maturin maturin develop --release
 fi
 # --runner repeats once per argv word (gen_cli_docs.py appends them): a `-m`
 # in argv form needs the --runner=WORD spelling — argparse ends a space-
