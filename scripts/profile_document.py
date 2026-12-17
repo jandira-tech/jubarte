@@ -36,11 +36,32 @@ def identity(path):
     return result
 
 
+def snapshot(source, target, mode):
+    """Copy `source` to a new private file, hashing the bytes as they are copied.
+
+    The operations read the copy, so the digest names exactly the bytes measured.
+    """
+    result = {"source": str(source), "path": str(target)}
+    try:
+        digest = hashlib.sha256()
+        with source.open("rb") as reader:
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+            with os.fdopen(descriptor, "wb") as writer:
+                for block in iter(lambda: reader.read(1024 * 1024), b""):
+                    digest.update(block)
+                    writer.write(block)
+        result["sha256"] = digest.hexdigest()
+    except OSError as error:
+        result["error"] = str(error)
+    return result
+
+
 def check_docx(path):
     types_ns = "{http://schemas.openxmlformats.org/package/2006/content-types}"
     rels_ns = "{http://schemas.openxmlformats.org/package/2006/relationships}"
-    office = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument"
-    strict_office = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument"
+    # Transitional and Strict officeDocument relationship types share this
+    # suffix; the main part's content type is checked below.
+    office_suffix = "/relationships/officeDocument"
     main_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"
     with zipfile.ZipFile(path) as package:
         types = ET.fromstring(package.read("[Content_Types].xml"))
@@ -57,7 +78,7 @@ def check_docx(path):
         if relationships.tag != rels_ns + "Relationships":
             raise ValueError("missing OPC relationships root")
         for rel in relationships.iterfind(rels_ns + "Relationship"):
-            if rel.get("Type") in (office, strict_office) and rel.get("TargetMode", "Internal") == "Internal":
+            if rel.get("Type", "").endswith(office_suffix) and rel.get("TargetMode", "Internal") == "Internal":
                 name = posixpath.normpath(rel.attrib["Target"]).lstrip("/")
                 extension = Path(name).suffix[1:].lower()
                 if overrides.get("/" + name, defaults.get(extension)) != main_type:
@@ -109,17 +130,43 @@ def kill_and_reap(pid):
     return os.wait4(pid, 0)
 
 
-def measure(operation, argv, output, timeout):
+class Interrupted(BaseException):
+    """A termination signal that should still leave a report behind."""
+
+
+def on_signal(signum, _frame):
+    raise Interrupted(signum)
+
+
+def base_row(operation, argv, output):
+    """Every row carries the same measurement fields; null means not measured."""
+    return {
+        "operation": operation,
+        "argv": argv,
+        "output": str(output),
+        "log": str(output.with_suffix(".log")),
+        "elapsed_s": None,
+        "exit_code": None,
+        "peak_rss_bytes": None,
+    }
+
+
+def measure(operation, argv, output, timeout, env=None):
     log = output.with_suffix(".log")
-    row = {"operation": operation, "argv": argv, "output": str(output), "log": str(log)}
+    row = base_row(operation, argv, output)
     with log.open("wb") as stream:
         start = time.monotonic()
         try:
             process = subprocess.Popen(
-                argv, stdin=subprocess.DEVNULL, stdout=stream, stderr=subprocess.STDOUT, start_new_session=True
+                argv,
+                stdin=subprocess.DEVNULL,
+                stdout=stream,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+                env=env,
             )
         except OSError as error:
-            return dict(row, status="spawn_error", error=str(error))
+            return dict(row, status="spawn_error", elapsed_s=time.monotonic() - start, error=str(error))
 
         deadline = start + timeout
         timed_out = False
@@ -176,6 +223,13 @@ def measure(operation, argv, output, timeout):
     return row
 
 
+def write_report(run, report):
+    """Replace report.json atomically, so a reader never sees half a report."""
+    partial = run / "report.json.partial"
+    partial.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    os.replace(partial, run / "report.json")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("original", type=Path)
@@ -194,10 +248,18 @@ def main():
     except OSError as error:
         parser.error(str(error))
 
-    binary = args.binary.resolve()
-    original = args.original.resolve()
-    modified = args.modified.resolve()
+    inputs = run / "inputs"
+    inputs.mkdir(mode=0o700)
+    sources = {
+        "binary": (args.binary.resolve(), inputs / args.binary.name, 0o700),
+        "original": (args.original.resolve(), inputs / ("original" + args.original.suffix), 0o600),
+        "modified": (args.modified.resolve(), inputs / ("modified" + args.modified.suffix), 0o600),
+    }
+    binary, original, modified = (target for _, target, _ in sources.values())
     redline = run / "compare.docx"
+    # The profiler's --timeout is the only deadline: an inherited engine
+    # deadline would end samples early as plain failures.
+    child_env = {key: value for key, value in os.environ.items() if key != "JUBARTE_TIMEOUT"}
     report = {
         "platform": platform.platform(),
         "cwd": os.getcwd(),
@@ -205,33 +267,54 @@ def main():
         "font_environment": {
             key: os.getenv(key) for key in ("JUBARTE_FONT_DIR", "JUBARTE_SYSTEM_FONTS", "JUBARTE_FONT_INDEX")
         },
-        "timeout_environment": {"JUBARTE_TIMEOUT": os.getenv("JUBARTE_TIMEOUT")},
-        "binary": identity(binary),
-        "original": identity(original),
-        "modified": identity(modified),
+        "timeout_environment": {"JUBARTE_TIMEOUT": os.getenv("JUBARTE_TIMEOUT"), "passed_to_children": False},
         "operations": [],
     }
-    for operation, arguments, output in (
-        ("compare", ["compare", str(original), str(modified), "--datetime", "1970-01-01T00:00:00Z"], redline),
-        ("accept", ["accept", str(redline)], run / "accept.docx"),
-        ("reject", ["reject", str(redline)], run / "reject.docx"),
-        ("render", ["convert", str(redline), "--revisions", "word"], run / "render.pdf"),
-    ):
-        argv = [str(binary), *arguments, "-o", str(output)]
-        rows = report["operations"]
-        if rows and rows[0]["status"] != "ok":
-            rows.append({"operation": operation, "status": "blocked", "dependency": "compare"})
-        else:
-            rows.append(measure(operation, argv, output, args.timeout))
+    for label, (source, target, mode) in sources.items():
+        report[label] = snapshot(source, target, mode)
+    write_report(run, report)
+
+    rows = report["operations"]
+    current = None
+    previous = signal.signal(signal.SIGTERM, on_signal)
+    try:
+        for operation, arguments, output in (
+            ("compare", ["compare", str(original), str(modified), "--datetime", "1970-01-01T00:00:00Z"], redline),
+            ("accept", ["accept", str(redline)], run / "accept.docx"),
+            ("reject", ["reject", str(redline)], run / "reject.docx"),
+            ("render", ["convert", str(redline), "--revisions", "word"], run / "render.pdf"),
+        ):
+            argv = [str(binary), *arguments, "-o", str(output)]
+            current = base_row(operation, argv, output)
+            if rows and rows[0]["status"] != "ok":
+                rows.append(dict(current, status="blocked", dependency="compare"))
+            else:
+                rows.append(measure(operation, argv, output, args.timeout, child_env))
+            current = None
+            write_report(run, report)
+    except (KeyboardInterrupt, Interrupted) as error:
+        signum = error.args[0] if isinstance(error, Interrupted) else signal.SIGINT
+        if current is not None:
+            rows.append(dict(current, status="interrupted"))
+        report["interrupted_by"] = signal.Signals(signum).name
+        write_report(run, report)
+        return 128 + signum
+    except BaseException as error:
+        if current is not None:
+            rows.append(dict(current, status="interrupted", error=repr(error)))
+        write_report(run, report)
+        raise
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
     changed = {}
-    for label, path in (("binary", binary), ("original", original), ("modified", modified)):
-        final_identity = identity(path)
-        if final_identity != report[label]:
+    for label in ("binary", "original", "modified"):
+        final_identity = identity(Path(report[label]["path"]))
+        if final_identity.get("sha256") != report[label].get("sha256"):
             changed[label] = final_identity
     report["changed_identities"] = changed
-    (run / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
-    return int(bool(changed) or any(row["status"] != "ok" for row in report["operations"]))
+    write_report(run, report)
+    return int(bool(changed) or any(row["status"] != "ok" for row in rows))
 
 
 if __name__ == "__main__":

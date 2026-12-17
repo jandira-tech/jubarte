@@ -4,8 +4,10 @@
 
 import errno
 import hashlib
+import os
 import runpy
 import signal
+import time
 from unittest.mock import patch
 import json
 from pathlib import Path
@@ -19,15 +21,18 @@ import zipfile
 
 SCRIPT = Path(__file__).with_name("profile_document.py")
 WORKER = """#!/usr/bin/env python3
-import resource, shutil, sys, time
+import os, resource, shutil, sys, time
 from pathlib import Path
 op = sys.argv[1]
-mode = Path(__file__).with_name("mode").read_text()
+home = Path(os.environ["FAKE_ROOT"])
+mode = (home / "mode").read_text()
+if mode == "engine_deadline" and os.environ.get("JUBARTE_TIMEOUT"):
+    sys.exit(124)
 if mode == "mutate" and op == "compare":
     Path(sys.argv[2]).write_text("changed while profiling")
 if mode == "fail" and op == "compare":
     sys.exit(23)
-if mode == "hang" and op == "accept":
+if mode in ("hang", "interrupt") and op == "accept":
     time.sleep(60)
 if mode == "empty" and op == "reject":
     sys.exit(0)
@@ -37,13 +42,13 @@ out = Path(sys.argv[sys.argv.index("-o") + 1])
 if mode == "junk" and op in ("accept", "convert"):
     out.write_text("truncated output")
 else:
-    shutil.copyfile(Path(__file__).with_name("valid" + out.suffix), out)
+    shutil.copyfile(home / ("valid" + out.suffix), out)
 out.with_suffix(".rss").write_text(str(rss))
 """
 
 
 class ProfileDocument(unittest.TestCase):
-    def profile(self, mode, timeout=5):
+    def profile(self, mode, timeout=5, env=None):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
@@ -57,7 +62,7 @@ class ProfileDocument(unittest.TestCase):
         original = repo / "examples/adoption/08-accept-reject/original.docx"
         docx = root / "valid.docx"
         shutil.copyfile(original, docx)
-        if mode in ("empty_types", "wrong_type", "truncated_xml", "deflate_error"):
+        if mode in ("empty_types", "wrong_type", "truncated_xml", "deflate_error", "strict_rel"):
             with zipfile.ZipFile(original) as source, zipfile.ZipFile(docx, "w", zipfile.ZIP_DEFLATED) as dest:
                 for name in source.namelist():
                     data = source.read(name)
@@ -65,6 +70,11 @@ class ProfileDocument(unittest.TestCase):
                         data = b""
                     if name == "[Content_Types].xml" and mode == "wrong_type":
                         data = data.replace(b"wordprocessingml.document.main+xml", b"unrelated.main+xml")
+                    if name == "_rels/.rels" and mode == "strict_rel":
+                        data = data.replace(
+                            b"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
+                            b"http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument",
+                        )
                     if name == "word/document.xml" and mode == "truncated_xml":
                         data = data[: data.rindex(b"</w:document>")] + b" " * 20000
                     dest.writestr(name, data)
@@ -90,7 +100,10 @@ class ProfileDocument(unittest.TestCase):
             str(root / "before.docx"),
             str(root / "after.docx"),
         ]
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=25)
+        environment = {**os.environ, "FAKE_ROOT": str(root), **(env or {})}
+        if mode == "interrupt":
+            return cmd, environment, run
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=25, env=environment)
         self.assertTrue((run / "report.json").exists(), p.stderr)
         return p.returncode, json.loads((run / "report.json").read_text()), run
 
@@ -114,6 +127,68 @@ class ProfileDocument(unittest.TestCase):
         self.assertIn("JUBARTE_FONT_INDEX", report["font_environment"])
         self.assertIn("JUBARTE_TIMEOUT", report["timeout_environment"])
         self.assertEqual(report["changed_identities"], {})
+
+    def test_operations_run_on_private_snapshots(self):
+        code, report, run = self.profile("ok")
+        self.assertEqual(code, 0)
+        inputs = run.resolve() / "inputs"
+        self.assertEqual(inputs.stat().st_mode & 0o777, 0o700)
+        for label in ("binary", "original", "modified"):
+            entry = report[label]
+            snapshot = Path(entry["path"])
+            self.assertEqual(snapshot.parent, inputs)
+            self.assertNotEqual(entry["source"], entry["path"])
+            self.assertEqual(hashlib.sha256(snapshot.read_bytes()).hexdigest(), entry["sha256"])
+        compare = report["operations"][0]["argv"]
+        self.assertEqual(
+            compare[:4], [report["binary"]["path"], "compare", report["original"]["path"], report["modified"]["path"]]
+        )
+        self.assertTrue(all(row["argv"][0] == report["binary"]["path"] for row in report["operations"]))
+
+    def test_inherited_engine_deadline_does_not_reach_children(self):
+        code, report, _ = self.profile("engine_deadline", env={"JUBARTE_TIMEOUT": "0.01"})
+        self.assertEqual(code, 0, report)
+        self.assertEqual([r["status"] for r in report["operations"]], ["ok"] * 4)
+        self.assertEqual(report["timeout_environment"], {"JUBARTE_TIMEOUT": "0.01", "passed_to_children": False})
+
+    def test_interrupt_writes_the_partial_report(self):
+        for signum, code in ((signal.SIGINT, 130), (signal.SIGTERM, 143)):
+            with self.subTest(signal=signum.name):
+                cmd, environment, run = self.profile("interrupt", timeout=30)
+                process = subprocess.Popen(cmd, env=environment, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                deadline = time.monotonic() + 20
+                while not (run / "accept.log").exists() and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                time.sleep(0.2)
+                process.send_signal(signum)
+                _, stderr = process.communicate(timeout=20)
+                self.assertEqual(process.returncode, code, stderr)
+                report = json.loads((run / "report.json").read_text())
+                self.assertEqual([r["status"] for r in report["operations"]], ["ok", "interrupted"])
+                self.assertEqual(report["interrupted_by"], signum.name)
+
+    def test_spawn_error_row_keeps_measurement_fields(self):
+        measure = runpy.run_path(str(SCRIPT))["measure"]
+        with tempfile.TemporaryDirectory() as folder:
+            row = measure("compare", [str(Path(folder) / "missing")], Path(folder) / "unused.docx", 1)
+        self.assertEqual(row["status"], "spawn_error")
+        self.assertGreaterEqual(row["elapsed_s"], 0)
+        self.assertIsNone(row["exit_code"])
+        self.assertIsNone(row["peak_rss_bytes"])
+
+    def test_blocked_rows_share_the_operation_schema(self):
+        _, report, _ = self.profile("fail")
+        fields = {"operation", "status", "argv", "output", "log", "elapsed_s", "exit_code", "peak_rss_bytes"}
+        self.assertLessEqual(fields, set(report["operations"][0]))
+        for row in report["operations"][1:]:
+            self.assertLessEqual(fields, set(row))
+            self.assertIsNone(row["exit_code"])
+            self.assertIsNone(row["peak_rss_bytes"])
+
+    def test_strict_main_document_relationship_is_accepted(self):
+        code, report, _ = self.profile("strict_rel")
+        self.assertEqual(code, 0)
+        self.assertEqual([r["status"] for r in report["operations"]], ["ok"] * 4)
 
     def test_changed_input_invalidates_successful_operations(self):
         code, report, _ = self.profile("mutate")
