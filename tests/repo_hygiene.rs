@@ -15,8 +15,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// Every file and folder allowed at the top of the repository.
 const TOP_LEVEL: &[&str] = &[
@@ -236,6 +237,64 @@ fn tracked_files() -> Option<Vec<(String, PathBuf)>> {
     )
 }
 
+/// The size git stores for each tracked file, by name: what a clone
+/// downloads. A checkout's own size depends on the platform (a Windows
+/// checkout writes CRLF line ends, a byte more per line), so the size
+/// tests read the stored blobs and give one answer everywhere. Staged
+/// content counts; a submodule (a commit, not a blob) does not.
+fn stored_sizes() -> Option<BTreeMap<String, u64>> {
+    let staged = Command::new("git")
+        .args(["ls-files", "-s", "-z"])
+        .current_dir(root())
+        .output()
+        .ok()?;
+    if !staged.status.success() {
+        return None;
+    }
+    // "<mode> <object> <stage>\t<name>"
+    let entries: Vec<(String, String)> = String::from_utf8_lossy(&staged.stdout)
+        .split('\0')
+        .filter_map(|entry| {
+            let (meta, name) = entry.split_once('\t')?;
+            let mut fields = meta.split(' ');
+            let mode = fields.next()?;
+            let object = fields.next()?;
+            (mode != "160000").then(|| (name.to_owned(), object.to_owned()))
+        })
+        .collect();
+    let mut child = Command::new("git")
+        .args(["cat-file", "--batch-check=%(objectsize)"])
+        .current_dir(root())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .ok()?;
+    let input: String = entries
+        .iter()
+        .map(|(_, object)| format!("{object}\n"))
+        .collect();
+    let mut stdin = child.stdin.take()?;
+    // Write from another thread: git answers while it reads, and a full
+    // pipe on either side would otherwise stall both.
+    let writer = std::thread::spawn(move || stdin.write_all(input.as_bytes()));
+    let out = child.wait_with_output().ok()?;
+    writer.join().ok()?.ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let sizes: Vec<u64> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| line.trim().parse().ok())
+        .collect::<Option<_>>()?;
+    (sizes.len() == entries.len()).then(|| {
+        entries
+            .into_iter()
+            .map(|(name, _)| name)
+            .zip(sizes)
+            .collect()
+    })
+}
+
 fn under(name: &str, folders: &[&str]) -> bool {
     folders.iter().any(|folder| name.starts_with(folder))
 }
@@ -265,32 +324,27 @@ fn the_top_level_holds_only_listed_entries() {
 
 #[test]
 fn no_large_file_outside_the_listed_folders() {
-    let Some(files) = tracked_files() else { return };
-    let found: Vec<String> = files
+    let Some(sizes) = stored_sizes() else { return };
+    let found: Vec<String> = sizes
         .iter()
         .filter(|(name, _)| !under(name, LARGE_FILES))
-        .filter_map(|(name, path)| {
-            let size = fs::metadata(path).ok()?.len();
-            (size > SIZE_LIMIT).then(|| format!("{name} ({} KiB)", size / 1024))
-        })
+        .filter(|&(_, &size)| size > SIZE_LIMIT)
+        .map(|(name, &size)| format!("{name} ({} KiB)", size / 1024))
         .collect();
     report("tracked files over 1 MiB outside LARGE_FILES", &found);
 }
 
 #[test]
 fn the_tree_stays_within_its_size_budgets() {
-    let Some(files) = tracked_files() else { return };
+    let Some(sizes) = stored_sizes() else { return };
     let mut total = 0u64;
     let mut folders: BTreeMap<&str, u64> = BTreeMap::new();
-    for (name, path) in &files {
-        let Ok(meta) = fs::metadata(path) else {
-            continue;
-        };
+    for (name, &size) in &sizes {
         let folder = name
             .split_once('/')
             .map_or("(files at the root)", |(top, _)| top);
-        total += meta.len();
-        *folders.entry(folder).or_default() += meta.len();
+        total += size;
+        *folders.entry(folder).or_default() += size;
     }
     let mib = |bytes: u64| format!("{:.1} MiB", bytes as f64 / MIB as f64);
     let mut found: Vec<String> = folders
