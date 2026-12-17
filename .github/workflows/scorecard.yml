@@ -15,13 +15,20 @@ on:
     - cron: '41 5 * * 1'
   workflow_dispatch:
 
-permissions: read-all
+# Nothing at the top level: the one job names what it needs (SonarCloud S8234).
+permissions: {}
 
 jobs:
   analysis:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # What ossf/scorecard-action documents for a public repository that
+    # publishes its results: read the code and the run's actions, and an
+    # OIDC token for the publish. No security-events: the SARIF stays a
+    # run artifact (see above).
     permissions:
+      contents: read
+      actions: read
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

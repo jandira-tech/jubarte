@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# The python bindings job (ci.yml): maturin builds the extension and the
+# sdist, pytest runs jubarte-python/tests with the MCP server's stack.
+# Installed with --no-build --require-hashes, never resolved at run time
+# (SonarCloud S8541, S8544). Regenerate ci-python-requirements.txt with:
+#   uv pip compile --universal --python-version 3.10 --generate-hashes \
+#     scripts/ci-python-requirements.in -o scripts/ci-python-requirements.txt
+maturin>=1.14,<2.0
+pytest==9.0.3
+anyio
+mcp>=2.2,<3

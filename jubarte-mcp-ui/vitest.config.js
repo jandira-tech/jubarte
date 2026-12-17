@@ -9,6 +9,12 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     maxWorkers: 4,
+    // The layout tests compose whole documents (one lays 1,800 words out
+    // across a width change) under v8 coverage, four workers at a time. On
+    // a shared CI runner that took 6.9 s against vitest's 5 s default
+    // (run 48685640862) while taking under 2 s on an idle machine. The
+    // timeout is there to catch a hang, not to time the layout.
+    testTimeout: 30_000,
     include: ["src/**/*.test.js"],
     css: { include: [/reader\/style\.css/] },
     coverage: {

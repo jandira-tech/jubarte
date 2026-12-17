@@ -5,6 +5,7 @@
 import json
 import importlib.util
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -316,8 +317,21 @@ def test_integration_generator_check_refuses_missing_plugin_icon(tmp_path):
 
 def test_the_dockerfile_runs_this_versions_server_rooted_at_documents():
     text = generate("1.2.3")["Dockerfile"].decode()
-    assert 'pip install --no-cache-dir "jubarte-docx[mcp]==1.2.3"' in text
+    assert 'pip install --no-cache-dir --only-binary :all: "jubarte-docx[mcp]==1.2.3"' in text
     assert 'ENTRYPOINT ["jubarte-mcp", "--root", "/documents"]' in text
+
+
+def test_the_dockerfile_base_is_pinned_by_digest_and_the_server_is_not_root():
+    lines = generate("1.2.3")["Dockerfile"].decode().splitlines()
+    base = next(l for l in lines if l.startswith("FROM "))
+    assert re.fullmatch(r"FROM python:3\.12-slim@sha256:[0-9a-f]{64}", base), base
+    users = [l for l in lines if l.startswith("USER ")]
+    assert users == ["USER jubarte"], users
+    # USER comes before the entry point, so the server never runs as root.
+    assert lines.index("USER jubarte") < next(i for i, l in enumerate(lines) if l.startswith("ENTRYPOINT"))
+    # Every pip install takes wheels only: no build script runs.
+    pips = [l for l in lines if "pip install" in l]
+    assert pips and all("--only-binary :all:" in l for l in pips), pips
 
 
 def test_the_directory_plugin_folder_is_small_and_launches_uvx():

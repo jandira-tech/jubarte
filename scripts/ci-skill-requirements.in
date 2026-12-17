@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
 # SPDX-License-Identifier: Apache-2.0
 #
-# The skill stack's script tests and their type check (convert-sweep unit).
+# The skill stack's script tests and their type check, and coverage for the
+# script tests that report it (convert-sweep unit).
 # Regenerate ci-skill-requirements.txt with:
 #   uv pip compile --universal --python-version 3.12 --generate-hashes \
 #     scripts/ci-skill-requirements.in -o scripts/ci-skill-requirements.txt
@@ -9,3 +10,4 @@ pytest==9.0.3
 pyyaml==6.0.3
 jsonschema==4.25.1
 pyrefly==1.4.0
+coverage==7.18.0

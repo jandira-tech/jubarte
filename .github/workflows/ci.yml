@@ -40,7 +40,7 @@ jobs:
   lint:
     if: github.event.action != 'closed'
     name: fmt + clippy
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,9 +66,9 @@ jobs:
           targets: wasm32-unknown-unknown
       # mbx's cache server is on the self-hosted network; GitHub's
       # runners (LINUX_RUNNER=ubuntu-latest) use rust-cache instead.
-      - if: (github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
+      - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
         uses: ./.github/actions/mbx
-      - if: (github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
+      - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
       # Every workspace, as release.sh step 5 checks them (#1760): the root
@@ -152,7 +152,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ["${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}", macos-latest, windows-latest]
+        os: ["${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}", macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       # tests/corpus keeps the bench's file names, some past Windows'
@@ -212,7 +212,7 @@ jobs:
   coverage:
     if: github.event.action != 'closed'
     name: coverage
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     # rust-toolchain.toml names stable; this job needs nightly.
     env:
       RUSTUP_TOOLCHAIN: nightly
@@ -242,9 +242,9 @@ jobs:
           components: llvm-tools-preview
       # mbx's cache server is on the self-hosted network; GitHub's
       # runners (LINUX_RUNNER=ubuntu-latest) use rust-cache instead.
-      - if: (github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
+      - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
         uses: ./.github/actions/mbx
-      - if: (github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
+      - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Downloads a prebuilt binary instead of `cargo install` (minutes → seconds).
       # install-action picks the tool from the ref (`@cargo-llvm-cov`) or, as
@@ -285,7 +285,7 @@ jobs:
   msrv:
     if: github.event.action != 'closed'
     name: MSRV (1.94)
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     # rust-toolchain.toml names stable; without this the job would test
     # stable and call it the MSRV.
     env:
@@ -314,9 +314,9 @@ jobs:
           toolchain: "1.94"
       # mbx's cache server is on the self-hosted network; GitHub's
       # runners (LINUX_RUNNER=ubuntu-latest) use rust-cache instead.
-      - if: (github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
+      - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
         uses: ./.github/actions/mbx
-      - if: (github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
+      - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # cargo-llvm-cov tag, pinned 2026-10-01
         with:
@@ -335,7 +335,7 @@ jobs:
   fuzz-smoke:
     if: github.event.action != 'closed'
     name: fuzz smoke (60 s per target)
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     # rust-toolchain.toml names stable; the sanitizers need nightly.
     env:
       RUSTUP_TOOLCHAIN: nightly
@@ -391,15 +391,25 @@ jobs:
       # Exercise the shipped native allocator with C instrumentation and
       # mimalloc's ASan allocation hooks as well as Rust ASan. That needs
       # upstream clang, which the self-hosted Linux image does not carry
-      # (the native runs exited 127 once the build stopped timing out).
+      # (the native runs exited 127 once the build stopped timing out), and
+      # its compiler-rt headers: Ubuntu ships `sanitizer/asan_interface.h`
+      # in libclang-rt-N-dev, which `clang` alone does not pull in, and
+      # libmimalloc-sys stopped on the missing header (run 48685640862).
       - if: ${{ !cancelled() }}
+        name: upstream clang with the sanitizer headers
         run: |
-          if ! command -v clang >/dev/null || ! command -v clang++ >/dev/null; then
+          asan_header() {
+            printf '#include <sanitizer/asan_interface.h>\n' | clang -x c -fsyntax-only - 2>/dev/null
+          }
+          if ! command -v clang >/dev/null || ! command -v clang++ >/dev/null || ! asan_header; then
             SUDO=$([ "$(id -u)" = 0 ] || echo sudo)
             $SUDO apt-get update -qq
-            $SUDO apt-get install -y -qq --no-install-recommends clang
+            command -v clang >/dev/null || $SUDO apt-get install -y -qq --no-install-recommends clang
+            major=$(clang -dumpversion | cut -d. -f1)
+            $SUDO apt-get install -y -qq --no-install-recommends clang "libclang-rt-$major-dev"
           fi
           clang --version | head -1
+          asan_header || { echo "clang has no sanitizer/asan_interface.h" >&2; exit 1; }
       - if: ${{ !cancelled() }}
         run: bash scripts/fuzz-native.sh compare -max_total_time=60
       - if: ${{ !cancelled() }}
@@ -414,7 +424,7 @@ jobs:
   package:
     if: github.event.action != 'closed'
     name: publish dry run
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -438,8 +448,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Every crate packaged and verified from its tarball (plan T6.1), in a
       # fresh target directory so no earlier unpacked crate is reused.
+      # The self-hosted runners' CARGO_HOME replaces crates-io with a local
+      # mirror, and `cargo publish` refuses a replaced crates-io (run
+      # 48685640862). A publish dry run resolves against crates.io itself,
+      # so this step reads a CARGO_HOME of its own with no replacement; the
+      # toolchain still comes from rustup, which CARGO_HOME does not move.
       - name: publish dry run (all ten crates)
         run: |
+          export CARGO_HOME="$RUNNER_TEMP/cargo-home-crates-io"
+          mkdir -p "$CARGO_HOME"
           ver=$(cargo metadata --no-deps --format-version 1 \
             | python3 -c 'import json, sys; print(next(p["version"] for p in json.load(sys.stdin)["packages"] if p["name"] == "jubarte"))')
           scripts/publish_crates.sh "$ver" --dry-run
@@ -450,7 +467,7 @@ jobs:
   semver:
     if: github.event.action != 'closed'
     name: semver check (report only)
-    runs-on: self-hosted
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -462,7 +479,7 @@ jobs:
   python:
     if: github.event.action != 'closed'
     name: python bindings
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -487,11 +504,20 @@ jobs:
         with:
           workspaces: jubarte-python
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # maturin, pytest and the MCP server's stack: hash-verified wheels
+      # only, never resolved or built at run time (SonarCloud S8541, S8544).
+      - name: hash-locked Python tools
+        run: |
+          uv venv --python 3.12 "$RUNNER_TEMP/python-ci"
+          uv pip install --python "$RUNNER_TEMP/python-ci" --no-build --require-hashes \
+            -r scripts/ci-python-requirements.txt
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/python-ci" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/python-ci/bin" >> "$GITHUB_PATH"
       - name: build the extension and run pytest
         working-directory: jubarte-python
         run: |
-          uv run --with maturin maturin develop --release
-          uv run --with pytest --with 'mcp>=2.2,<3' --with anyio pytest -q
+          maturin develop --release --uv
+          python -m pytest -q
       - name: test Word metrics and verify the committed summary
         shell: bash
         run: |
@@ -521,14 +547,14 @@ jobs:
       - name: build the sdist and compile it unpacked
         run: |
           out="$RUNNER_TEMP/sdist"
-          uvx maturin sdist --manifest-path jubarte-python/Cargo.toml --out "$out"
+          maturin sdist --manifest-path jubarte-python/Cargo.toml --out "$out"
           tar -xzf "$out"/*.tar.gz -C "$out"
           cargo check --locked --manifest-path "$(ls -d "$out"/jubarte_docx-*/)jubarte-python/Cargo.toml"
 
   convert-sweep-unit:
     if: github.event.action != 'closed'
     name: convert-sweep unit
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -573,8 +599,8 @@ jobs:
       - run: python3 scripts/test_check_skill_dir.py
       - run: python3 scripts/test_deny_build_pins.py
       - run: python3 scripts/test_mcp_inventory.py
-      # pytest, jsonschema and pyrefly for the skill scripts: hash-verified
-      # wheels only, never a build (SonarCloud S8541, S8544; #313).
+      # pytest, jsonschema, pyrefly and coverage for the script tests:
+      # hash-verified wheels only, never a build (SonarCloud S8541, S8544; #313).
       - run: uv pip install --no-build --require-hashes -r scripts/ci-skill-requirements.txt
       - name: skill packaging and release script tests
         run: >-
@@ -611,12 +637,12 @@ jobs:
       - run: python3 scripts/check_npm_paths.py jubarte-wasm/cli
       - name: Oracle dependency and advisory record tests with coverage
         run: |
-          uv run --with coverage coverage run --branch --include='scripts/test_oracle_dependency.py' scripts/test_oracle_dependency.py
-          uv run --with coverage coverage report
+          python3 -m coverage run --branch --include='scripts/test_oracle_dependency.py' scripts/test_oracle_dependency.py
+          python3 -m coverage report
       - name: OpenSSF attestation script tests with coverage
         run: |
-          uv run --with coverage coverage run --branch --include='scripts/openssf_attest.py' scripts/test_openssf_attest.py
-          uv run --with coverage coverage report --fail-under=90
+          python3 -m coverage run --branch --include='scripts/openssf_attest.py' scripts/test_openssf_attest.py
+          python3 -m coverage report --fail-under=90
       - run: python3 scripts/test_check_release_info.py
       - run: python3 scripts/test_library_readmes.py
       # The README gate itself, on every PR: docs.yml runs it only when its
@@ -654,7 +680,7 @@ jobs:
   mcp-ui:
     if: github.event.action != 'closed'
     name: MCP App view (tests and reproducible bundle)
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -679,7 +705,7 @@ jobs:
   wasm:
     if: github.event.action != 'closed'
     name: npm packages (build, smoke, CLI tests)
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -715,8 +741,12 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
+      # --no-opt: wasm-opt -O3 took over an hour for the eight targets on
+      # the shared runner, and the job hit its timeout (run 48685640862).
+      # These tests read what the code does, not how fast; the release
+      # builds with the pass.
       - name: build the eight targets
-        run: jubarte-wasm/build-npm.sh
+        run: jubarte-wasm/build-npm.sh --no-opt
       # The stamp names this commit, and no built file names a home (#1480).
       - run: scripts/check_engine_commit.sh
       - run: python3 scripts/check_npm_paths.py jubarte-wasm/npm
@@ -755,7 +785,7 @@ jobs:
   roundtrip:
     if: github.event.action != 'closed'
     name: md -> docx -> md, exact
-    runs-on: ${{ github.event.pull_request.head.repo.fork && 'self-hosted' || vars.LINUX_RUNNER || 'self-hosted' }}
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

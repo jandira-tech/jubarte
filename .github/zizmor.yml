@@ -1,0 +1,14 @@
+# SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
+# SPDX-License-Identifier: Apache-2.0
+# zizmor reads this file from .github/ (uvx zizmor .github/workflows).
+rules:
+  cache-poisoning:
+    ignore:
+      # zizmor takes ci.yml for a publishing workflow because it runs on
+      # pushes to the `pre-release` branch, a name it reads as a release.
+      # ci.yml publishes nothing: every job reads the repository only
+      # (`permissions: contents: read`). What ships is built by release.yml
+      # from a clean state, with no restored cache, and
+      # scripts/test_release_workflow.py
+      # (test_no_build_cache_feeds_a_shipped_artifact) holds it there.
+      - ci.yml

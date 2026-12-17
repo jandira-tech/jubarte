@@ -499,11 +499,17 @@ fn mcp_ui_discovery_declares_apps() {
     server.eof();
 }
 
+/// How long the server may take to read a 2 MiB document into its view
+/// before it can refuse it as too large. A debug build reads one in about
+/// 40 s on a loaded machine and took over 60 s on CI's MSRV job (run
+/// 48685640862); these tests check the budget, not the speed.
+const LARGE_DOCUMENT_DEADLINE: std::time::Duration = std::time::Duration::from_secs(300);
+
 #[test]
 fn mcp_ui_preview_and_image_limits() {
     use base64::Engine;
     let mut server = start(false);
-    server.response_timeout = std::time::Duration::from_secs(60);
+    server.response_timeout = LARGE_DOCUMENT_DEADLINE;
     let large =
         jubarte::markdown::markdown_to_docx(&"x".repeat(2 * 1024 * 1024), &Default::default())
             .unwrap()
@@ -848,7 +854,7 @@ fn mcp_ui_view_render_arguments_are_bounded() {
 #[test]
 fn mcp_ui_view_markup_budget() {
     let mut server = start(false);
-    server.response_timeout = std::time::Duration::from_secs(60);
+    server.response_timeout = LARGE_DOCUMENT_DEADLINE;
     let bytes =
         jubarte::markdown::markdown_to_docx(&"x".repeat(2 * 1024 * 1024), &Default::default())
             .unwrap()

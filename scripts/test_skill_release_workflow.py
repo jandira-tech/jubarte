@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 from gen_market_manifests import TARGETS
+from test_release_workflow import resolve_runner
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +41,11 @@ def test_build_checks_packs_sizes_then_separate_job_attests_every_skill_artifact
                     'pnpm --dir packaging/mcpb exec mcpb', 'sizes', 'rust:1-alpine']:
         assert command in text
     assert not re.search(r'\b(npm|npx)\b', text)
+    # The musl skills build in the image the musl binaries build in, by digest.
+    images = re.findall(r'rust:1-alpine\S*', text)
+    assert images and all(re.fullmatch(r'rust:1-alpine@sha256:[0-9a-f]{64}', i) for i in images), images
+    binaries = runs(workflow()['binaries'])
+    assert set(images) <= set(re.findall(r'rust:1-alpine@sha256:[0-9a-f]{64}', binaries)), images
     assert job['permissions'] == {'contents': 'read'}
     attest = next(s for s in workflow()['skill-attest']['steps'] if s.get('uses', '').startswith('actions/attest-build-provenance@'))
     assert 'dist/*.zip' in attest['with']['subject-path']
@@ -133,7 +139,10 @@ def test_registry_download_fetches_every_file_the_release_check_requires():
 def test_skill_runners_come_from_the_target_table_and_match_the_binary_builds():
     text = runs(workflow()['version'])
     assert "os=r['runner']" in text and 'runners = {' not in text
-    builds = {row['target']: row['os'] for row in workflow()['binaries']['strategy']['matrix']['include']}
+    # A binary row may name `${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}`;
+    # its fallback is the hosted runner the target table names (#2576).
+    builds = {row['target']: resolve_runner(row['os'])
+              for row in workflow()['binaries']['strategy']['matrix']['include']}
     for name, row in TARGETS.items():
         assert row['runner'], name
         if row['rust'] in builds:

@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   stale:
-    runs-on: self-hosted
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted' }}
     timeout-minutes: 10
     permissions:
       issues: write

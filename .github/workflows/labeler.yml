@@ -14,7 +14,11 @@ permissions:
 
 jobs:
   label:
-    runs-on: self-hosted
+    # A fresh GitHub-hosted runner, never the self-hosted pool: this job
+    # holds a pull-requests write token for any pull request, a fork's
+    # included, and on the self-hosted label every run since 1358bc0 ended
+    # in startup_failure (#2576).
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read

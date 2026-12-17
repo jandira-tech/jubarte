@@ -270,9 +270,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable, pinned 2026-10-01
         with:
           targets: ${{ matrix.target }}
+      # No package-manager cache: this job packs shipped MCPBs from a clean
+      # state (zizmor cache-poisoning).
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
+          package-manager-cache: false
       - name: Pinned pnpm
         run: |
           corepack enable
@@ -283,7 +286,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$TARGET" == *unknown-linux-musl ]]; then
-            docker run --rm -v "$PWD":/work -w /work rust:1-alpine \
+            # The binaries job's image, pinned by the same digest (#2559).
+            docker run --rm -v "$PWD":/work -w /work rust:1-alpine@sha256:8d0e82abfdf9a38071e07cabc5afba4ddbe077631a80e4e742a760c38beadc33 \
               sh scripts/build_skill.sh "$TARGET" "$EXE"
             # The container builds as root; package_skill.py then stages in
             # .scratch/ as the runner user (0.21.0: EACCES there).
@@ -475,17 +479,38 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
+      # pip installs that one file by its SHA-256, as a wheel only, from no
+      # index and with no dependency: nothing is resolved, fetched or built
+      # (SonarCloud S8541, S8544).
       - if: runner.os != 'Linux' || matrix.manylinux == '2_28'
         shell: bash
         run: |
           set -euo pipefail
-          python -m pip install --no-index --no-deps jubarte-python/dist/jubarte_docx-*.whl
+          python - <<'PY'
+          import glob, hashlib, os, pathlib
+          wheels = glob.glob("jubarte-python/dist/jubarte_docx-*.whl")
+          assert len(wheels) == 1, wheels
+          wheel = pathlib.Path(wheels[0]).resolve()
+          digest = hashlib.sha256(wheel.read_bytes()).hexdigest()
+          pathlib.Path(os.environ["RUNNER_TEMP"], "wheel-requirements.txt").write_text(
+              f"{wheel.as_posix()} --hash=sha256:{digest}\n")
+          PY
+          python -m pip install --no-index --no-deps --only-binary :all: --require-hashes \
+            -r "$RUNNER_TEMP/wheel-requirements.txt"
           python -c "import jubarte as j; print(j.capabilities()['engine_version'])"
       - if: matrix.manylinux == 'musllinux_1_2'
         run: |
           set -euo pipefail
-          docker run --rm -v "$PWD/jubarte-python/dist:/dist:ro" python:3.12-alpine \
-            sh -ec 'python -m pip install --no-index --no-deps /dist/jubarte_docx-*.whl && python -c "import jubarte as j; print(j.capabilities()[\"engine_version\"])"'
+          set -- jubarte-python/dist/jubarte_docx-*.whl
+          [ "$#" -eq 1 ] || { echo "expected one wheel, found: $*" >&2; exit 1; }
+          req="$RUNNER_TEMP/wheel-check"
+          mkdir -p "$req"
+          printf '/dist/%s --hash=sha256:%s\n' "$(basename "$1")" "$(sha256sum "$1" | cut -d' ' -f1)" \
+            > "$req/requirements.txt"
+          # python:3.12-alpine, pinned by digest.
+          docker run --rm -v "$PWD/jubarte-python/dist:/dist:ro" -v "$req:/req:ro" \
+            python:3.12-alpine@sha256:cacea6413405af7efdaae645a67f890109dc8a3b5f138162491a2e56e87306a8 \
+            sh -ec 'python -m pip install --no-index --no-deps --only-binary :all: --require-hashes -r /req/requirements.txt && python -c "import jubarte as j; print(j.capabilities()[\"engine_version\"])"'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wheel-${{ needs.version.outputs.version }}-${{ matrix.artifact }}
@@ -545,7 +570,8 @@ jobs:
   sign:
     name: sign archives
     needs: [binaries, zipsign]
-    runs-on: "${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}"
+    # Never RELEASE_RUNNER: a persistent runner outlives the job that held the key.
+    runs-on: ubuntu-latest
     environment: signing
     permissions:
       contents: read

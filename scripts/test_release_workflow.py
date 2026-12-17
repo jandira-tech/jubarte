@@ -114,8 +114,22 @@ def readme_platforms(cell: str) -> set[tuple[str, str]]:
     return out
 
 
+# A release job may name its runner through the RELEASE_RUNNER repository
+# variable, which a maintainer sets only while GitHub-hosted minutes are
+# unavailable; unset, the job runs on the GitHub-hosted fallback the
+# expression names. Exactly this form resolves to its fallback: any other
+# expression stays as written and so is an unknown runner (#2576).
+RELEASE_RUNNER = re.compile(r"^\$\{\{ vars\.RELEASE_RUNNER \|\| '([\w.-]+)' \}\}$")
+
+
+def resolve_runner(label: str | None) -> str | None:
+    """`${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}` -> `ubuntu-latest`."""
+    match = RELEASE_RUNNER.match(label or "")
+    return match.group(1) if match else label
+
+
 def runner_problems(row: dict, family: str, arch: str) -> list[str]:
-    runner = RUNNERS.get(row["os"])
+    runner = RUNNERS.get(resolve_runner(row["os"]))
     if runner is None:
         return [f"unknown runner {row['os']}"]
     return [] if runner == (family, arch) else [f"{row['os']} runs {runner}, not {(family, arch)}"]
@@ -180,7 +194,7 @@ def observed_binary_mapping(text: str) -> list[tuple[str, str, str, tuple[str, .
     wheels = workflow["jobs"]["wheels"]["strategy"]["matrix"]["include"]
     wheels_by_artifact = {row["artifact"]: row for row in wheels}
     return [
-        (row["artifact"], row.get("target"), row.get("os"),
+        (row["artifact"], row.get("target"), resolve_runner(row.get("os")),
          _wheel_tags_for_binary_row(row, wheels_by_artifact))
         for row in binaries
     ]
@@ -292,6 +306,9 @@ class TrustedPublishing(unittest.TestCase):
                     self.assertNotIn("actions/cache", uses)
                     if "maturin-action" in uses:
                         self.assertEqual(str(step["with"].get("sccache")), "false")
+                    if "actions/setup-node" in uses:
+                        # setup-node caches the package manager's store by default.
+                        self.assertIs((step.get("with") or {}).get("package-manager-cache"), False)
 
     def test_every_action_is_pinned_to_a_commit(self) -> None:
         for name, job in self.jobs.items():
@@ -446,6 +463,27 @@ class RowMutations(unittest.TestCase):
     def test_an_unknown_runner_is_caught(self) -> None:
         row = {"os": "ubuntu-26.04-riscv", "target": "x86_64-unknown-linux-gnu", "artifact": "linux-x86_64"}
         self.assertTrue(binary_row_problems(row))
+
+    def test_the_release_runner_switch_is_checked_through_its_fallback(self) -> None:
+        # #2576: the switch resolves to the runner it falls back to, and
+        # that runner is checked like a literal one.
+        switch = "${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }}"
+        self.assertEqual(resolve_runner(switch), "ubuntu-latest")
+        row = {"os": switch, "target": "x86_64-unknown-linux-gnu", "artifact": "linux-x86_64"}
+        self.assertEqual(binary_row_problems(row), [])
+        row = {"os": switch, "target": "aarch64-unknown-linux-gnu", "artifact": "linux-aarch64"}
+        self.assertTrue(binary_row_problems(row))
+
+    def test_only_the_release_runner_switch_resolves(self) -> None:
+        for runs_on in (
+            "${{ vars.LINUX_RUNNER || 'ubuntu-latest' }}",
+            "${{ vars.RELEASE_RUNNER || 'ubuntu-26.04-riscv' }}",
+            "${{ vars.RELEASE_RUNNER }}",
+            "${{ vars.RELEASE_RUNNER || 'ubuntu-latest' }} ",
+        ):
+            with self.subTest(runs_on=runs_on):
+                row = {"os": runs_on, "target": "x86_64-unknown-linux-gnu", "artifact": "linux-x86_64"}
+                self.assertTrue(binary_row_problems(row))
 
     def test_a_wheel_of_another_architecture_is_caught(self) -> None:
         row = {"os": "ubuntu-24.04-arm", "target": "x86_64", "manylinux": "2_28", "artifact": "manylinux-aarch64"}

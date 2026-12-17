@@ -1,0 +1,10 @@
+# SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
+# SPDX-License-Identifier: Apache-2.0
+#
+# The adoption examples' input generators (docs.yml, examples). 1.2.0 is the
+# python-docx the committed evidence records (examples/adoption/*/versions.txt).
+# Installed with --no-build --require-hashes (SonarCloud S8541, S8544).
+# Regenerate ci-adoption-requirements.txt with:
+#   uv pip compile --universal --python-version 3.12 --generate-hashes \
+#     scripts/ci-adoption-requirements.in -o scripts/ci-adoption-requirements.txt
+python-docx==1.2.0

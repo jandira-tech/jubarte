@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: 2026 Jandira Technologies, LLC
+# SPDX-License-Identifier: Apache-2.0
+self-hosted-runner:
+  # CodSpeed's macro runners (codspeed.yml) and the repository's own Linux
+  # runners (vars.LINUX_RUNNER).
+  labels:
+    - codspeed-macro
+    - gharp-linux
