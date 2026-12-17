@@ -73,8 +73,14 @@ def verify_executable(binary, digest):
         raise ValueError(f"executable changed during replay: {binary}")
 
 
-def require_lines(text, expected):
-    lines = [" ".join(line.split()) for line in text.splitlines()]
+def normalized(line, keep_indent=False):
+    """Collapse whitespace; an agent view keeps its leading indent, which is its nesting."""
+    words = " ".join(line.split())
+    return line[: len(line) - len(line.lstrip())] + words if keep_indent and words else words
+
+
+def require_lines(text, expected, keep_indent=False):
+    lines = [normalized(line, keep_indent) for line in text.splitlines()]
     counts = Counter(lines)
     for line in expected:
         if counts[line] != 1:
@@ -88,9 +94,10 @@ def run(*argv):
 
 
 def numbering_signature(para, numbering):
+    """The resolved level of a numbered paragraph and its raw numId, or (None, None)."""
     props = para.find(f"{W}pPr/{W}numPr")
     if props is None:
-        return None
+        return None, None
     num = props.find(f"{W}numId")
     level = props.find(f"{W}ilvl")
     if num is None or level is None:
@@ -116,7 +123,7 @@ def numbering_signature(para, numbering):
                 prop = override.find(W + "startOverride")
         values.append(prop.get(W + "val") if prop is not None else None)
     nsid = abstract.find(W + "nsid")
-    return (ilvl, *values, nsid.get(W + "val") if nsid is not None else None)
+    return (ilvl, *values, nsid.get(W + "val") if nsid is not None else None), instance
 
 
 def paragraphs(docx, revision=None):
@@ -133,25 +140,47 @@ def paragraphs(docx, revision=None):
             tag = W + ("delText" if revision == "del" else "t")
             text = "".join(node.text or "" for mark in para.iter(W + revision) for node in mark.iter(tag))
         if text:
-            result.append((text, numbering_signature(para, numbering)))
+            result.append((text, *numbering_signature(para, numbering)))
     return result
 
 
+def same_instances(action, pairs):
+    """Paragraphs that shared a numbering instance still share one, and only they do.
+
+    Raw numIds are renumbered when two packages' numbering is merged, so the
+    check maps each source instance to one output instance instead.
+    """
+    forward, backward = {}, {}
+    for source_id, output_id in pairs:
+        if source_id is None and output_id is None:
+            continue
+        if (
+            forward.setdefault(source_id, output_id) != output_id
+            or backward.setdefault(output_id, source_id) != source_id
+        ):
+            raise ValueError(f"{action}: numbering instances are merged or split")
+
+
 def check_redline(redline, original, revised):
+    pairs = []
     for mark, source, expected in (
         ("ins", revised, INSERTED_TEXT),
         ("del", original, DELETED_TEXT),
     ):
         actual = paragraphs(redline, mark)
         for text in expected:
-            signature = [value for name, value in source if name == text]
-            if len(signature) != 1 or signature[0] is None or [v for name, v in actual if name == text] != signature:
+            found = [(signature, instance) for name, signature, instance in source if name == text]
+            output = [(signature, instance) for name, signature, instance in actual if name == text]
+            if len(found) != 1 or found[0][0] is None or [sig for sig, _ in output] != [found[0][0]]:
                 raise ValueError(f"{mark}: {text!r} does not resolve to the source numbering")
+            pairs.append(((mark, found[0][1]), output[0][1]))
+    same_instances("compare", pairs)
 
 
 def check_settlement(action, source, actual):
-    if not source or source != actual:
+    if not source or [row[:2] for row in source] != [row[:2] for row in actual]:
         raise ValueError(f"{action}: text-bearing paragraphs or resolved numbering differ from source")
+    same_instances(action, [(before[2], after[2]) for before, after in zip(source, actual, strict=True)])
 
 
 def labels(lines):
@@ -164,14 +193,15 @@ def replay(case, binary, corpus, word, work):
     revised = verified(corpus, case["revised"], work / "revised.docx")
     oracle = verified(word, case["word_rejected_pdf"], work / "reference.pdf")
     redline = work / "redline.docx"
-    require_lines(run(binary, "read", revised, "-q"), case["read_lines"])
+    require_lines(run(binary, "read", revised, "-q"), case["read_lines"], keep_indent=True)
     observations = {"read": f"Revised agent view contains {labels(case['read_lines'])}, once each in order."}
     run(binary, "compare", original, revised, "--datetime", "2026-01-01T00:00:00Z", "-o", redline, "-q")
     base_rows, next_rows = paragraphs(original), paragraphs(revised)
     check_redline(redline, base_rows, next_rows)
     observations["compare"] = (
         f"The inserted {labels(INSERTED_TEXT)} and deleted {labels(DELETED_TEXT)} "
-        "match their source text and numbering signatures (level, format, template, start, nsid)."
+        "match their source text and numbering signatures (level, format, template, start, nsid), "
+        "and distinct source numbering instances stay distinct."
     )
     for action, expect, absent in (("accept", "read_lines", "reject_lines"), ("reject", "reject_lines", "read_lines")):
         output = work / f"{action}.docx"
@@ -181,14 +211,15 @@ def replay(case, binary, corpus, word, work):
         if run(binary, "changes", output, "--json", "-q").strip():
             raise ValueError(f"{action} left tracked changes")
         view = run(binary, "read", output, "-q")
-        require_lines(view, case[expect])
-        lines = {" ".join(line.split()) for line in view.splitlines()}
-        if lines.intersection(case[absent]):
+        require_lines(view, case[expect], keep_indent=True)
+        lines = {normalized(line) for line in view.splitlines()}
+        if lines.intersection(normalized(line) for line in case[absent]):
             raise ValueError(f"{action} retained discarded numbered text")
         observations[action] = (
             f"Resolved view contains {labels(case[expect])}, once each in order, "
             f"and excludes {labels(case[absent])}. All {len(source)} text-bearing top-level paragraphs "
-            "match the source in order, raw text and numbering signature. The changes listing is empty."
+            "match the source in order, raw text and numbering signature, with source numbering "
+            "instances mapped one to one. The changes listing is empty."
         )
     pdf = work / "rejected.pdf"
     run(binary, "convert", work / "reject.docx", "--revisions", "word", "-o", pdf, "-q")

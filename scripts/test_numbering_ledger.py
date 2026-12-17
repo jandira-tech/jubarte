@@ -47,6 +47,16 @@ class EvidenceTests(unittest.TestCase):
                 ledger.require_lines(text, ["1. ONE"])
         ledger.require_lines("   1. ONE  \n a.  a\n", ["1. ONE", "a. a"])
 
+    def test_agent_view_labels_keep_their_nesting(self):
+        for text, expected in (("   1. ONE", ["1. ONE"]), ("1. a", ["   1. a"])):
+            with self.subTest(text=text), self.assertRaisesRegex(ValueError, "expected one"):
+                ledger.require_lines(text, expected, keep_indent=True)
+        ledger.require_lines("1. ONE  \n   1. a\n", ["1. ONE", "   1. a"], keep_indent=True)
+
+    def test_manifest_pins_the_nesting_of_agent_view_lines(self):
+        self.assertTrue(all(not line.startswith(" ") for line in self.case["read_lines"]))
+        self.assertEqual(self.case["reject_lines"], ["1. **<u>ONE</u>**", "   1. <u>a</u>"])
+
     def test_swapped_labels_fail(self):
         with self.assertRaisesRegex(ValueError, "order"):
             ledger.require_lines("a. a\n1. ONE", ["1. ONE", "a. a"])
@@ -65,10 +75,22 @@ class EvidenceTests(unittest.TestCase):
                     ledger.validate(case)
 
     def test_settlement_rejects_changed_format_and_leftover_paragraph(self):
-        source = [("ONE", ("0", "decimal", "%1.", "1", "AB"))]
-        for actual in ([("ONE", ("0", "bullet", "-", "1", "AB"))], [*source, ("Num 2", None)]):
+        source = [("ONE", ("0", "decimal", "%1.", "1", "AB"), "5")]
+        for actual in ([("ONE", ("0", "bullet", "-", "1", "AB"), "5")], [*source, ("Num 2", None, None)]):
             with self.subTest(actual=actual), self.assertRaisesRegex(ValueError, "paragraphs"):
                 ledger.check_settlement("reject", source, actual)
+
+    def test_settlement_keeps_numbering_instances_one_to_one(self):
+        level = ("0", "decimal", "%1.", "1", "AB")
+        source = [("A", level, "2"), ("B", level, "2"), ("C", level, "3")]
+        renumbered = [("A", level, "20"), ("B", level, "20"), ("C", level, "21")]
+        ledger.check_settlement("accept", source, renumbered)
+        for actual in (
+            [("A", level, "20"), ("B", level, "21"), ("C", level, "22")],
+            [("A", level, "20"), ("B", level, "20"), ("C", level, "20")],
+        ):
+            with self.subTest(actual=actual), self.assertRaisesRegex(ValueError, "instances"):
+                ledger.check_settlement("accept", source, actual)
 
     def test_snapshot_survives_replacement_of_original_input(self):
         with tempfile.TemporaryDirectory() as directory:

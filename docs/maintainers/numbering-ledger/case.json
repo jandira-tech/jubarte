@@ -23,7 +23,7 @@
   ],
   "reject_lines": [
     "1. **<u>ONE</u>**",
-    "1. <u>a</u>"
+    "   1. <u>a</u>"
   ],
   "render_lines": [
     "1. ONE",
