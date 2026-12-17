@@ -2653,7 +2653,15 @@ fn every_edit_spelling_serializes_as_the_one_edit_command() {
             Some("template"),
         ),
         (
-            &["edit", "delete", "f.docx", "--at", "p0", "--whole-block", "--dry-run"],
+            &[
+                "edit",
+                "delete",
+                "f.docx",
+                "--at",
+                "p0",
+                "--whole-block",
+                "--dry-run",
+            ],
             Some("delete"),
         ),
         (
@@ -2665,7 +2673,11 @@ fn every_edit_spelling_serializes_as_the_one_edit_command() {
         let result = parse(argv, &[]);
         assert_eq!(result["exit_code"], 0, "{argv:?}: {result}");
         assert_eq!(result["command"], "edit", "{argv:?}: {result}");
-        assert_eq!(result["args"]["action"].as_str(), action, "{argv:?}: {result}");
+        assert_eq!(
+            result["args"]["action"].as_str(),
+            action,
+            "{argv:?}: {result}"
+        );
     }
 }
 
