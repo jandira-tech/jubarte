@@ -32,7 +32,7 @@ push_main() {
       git fetch -q origin main && git merge -q --ff-only FETCH_HEAD
       return
     fi
-    [ "$try" = 6 ] || sleep "${PUSH_MAIN_RETRY_SECONDS:-5}"
+    [[ "$try" = 6 ]] || sleep "${PUSH_MAIN_RETRY_SECONDS:-5}"
   done
   return 1
 }

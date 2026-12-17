@@ -1137,7 +1137,7 @@ class LibraryReadmes(unittest.TestCase):
         )
 
     def test_dry_run_step_proves_every_registry_ships_its_cut(self) -> None:
-        dry = self.section('say "7.', 'if [ "$DRY_RUN" = 1 ]')
+        dry = self.section('say "7.', 'if [[ "$DRY_RUN" = 1 ]]')
         self.assertIn('library_readmes.py --check --version "$VER"', dry)
         self.assertIn("grep -qx README.crates.md", dry)
         self.assertIn("PKG-INFO", dry)
@@ -1579,7 +1579,7 @@ class Checklist(unittest.TestCase):
         # summaries validation, well before the preflight.
         text = RELEASE_SH.read_text()
         self.assertLess(
-            text.index('if [ "$CHECKLIST" = 1 ]'),
+            text.index('if [[ "$CHECKLIST" = 1 ]]'),
             text.index('say "0. Preflight"'),
         )
 
@@ -3139,7 +3139,7 @@ class AutomatedReview(unittest.TestCase):
     def test_the_rendered_docs_open_only_on_request(self) -> None:
         s6 = step(6)
         self.assertIn('RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items', s6)
-        self.assertRegex(s6, r'if \[ "\$OPEN_DOCS" = 1 \]')
+        self.assertRegex(s6, r'if \[\[ "\$OPEN_DOCS" = 1 \]\]')
 
 
 class ChangelogPlaceholders(unittest.TestCase):
@@ -3341,7 +3341,7 @@ class AdoptionAndHeaders(unittest.TestCase):
         # gates block, so --skip-gates does not skip it
         text = RELEASE_SH.read_text()
         s4 = step(4)
-        s5 = text[text.index("\nbash scripts/security-check.sh\n"):text.index('if [ "$SKIP_GATES" = 0 ]; then\n  say "5.')]
+        s5 = text[text.index("\nbash scripts/security-check.sh\n"):text.index('if [[ "$SKIP_GATES" = 0 ]]; then\n  say "5.')]
         self.assertIn("adoption_main_rows", s4)
         self.assertIn("die", s4[s4.index("adoption_main_rows"):][:600])
         self.assertIn("headerless_files", s5)
@@ -3600,7 +3600,7 @@ class InstallProofs(unittest.TestCase):
         self.assertIn("docsrs_built", s12)
         # the call, not the definition above it (#1765)
         call = next(m.start() for m in re.finditer(r"^check .*eventually npm_requires", s12, re.M))
-        self.assertLess(call, s12.index('[ "$ok" = 1 ] || die'))
+        self.assertLess(call, s12.index('[[ "$ok" = 1 ]] || die'))
 
 
 

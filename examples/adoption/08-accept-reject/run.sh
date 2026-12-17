@@ -25,7 +25,7 @@ if command -v soffice >/dev/null; then
   UNO_PY=""
   for py in /opt/homebrew/bin/python3 /usr/bin/python3 \
             /Applications/LibreOffice.app/Contents/Resources/python; do
-    if [ -x "$py" ]; then
+    if [[ -x "$py" ]]; then
       if "$py" -c 'import uno' >> uno_probe.log 2>&1; then
         echo "uno: OK with $py" >> uno_probe.log
         UNO_PY="$py"
@@ -38,7 +38,7 @@ if command -v soffice >/dev/null; then
     fi
   done
 
-  if [ -n "$UNO_PY" ]; then
+  if [[ -n "$UNO_PY" ]]; then
     "$UNO_PY" libreoffice_accept.py redline.docx accepted_libreoffice.docx \
       || echo "uno path exit=$?" >> uno_probe.log
   else
@@ -71,7 +71,7 @@ XBA
     timeout 180 soffice -env:UserInstallation="$PROFILE" --headless --norestore \
       "macro:///Standard.Module1.AcceptAllTrackedChanges(\"$IN\",\"$OUT\")" \
       > basic_macro.log 2>&1 || echo "macro run exit=$?" >> basic_macro.log
-    if [ ! -f accepted_libreoffice.docx ]; then
+    if [[ ! -f accepted_libreoffice.docx ]]; then
       echo "LibreOffice macro produced no output" >&2
       exit 1
     fi
@@ -87,7 +87,7 @@ fi
 # Text comparison of the two accepted files, and of the rejected file
 # against the original: jubarte diff prints nothing when the text is equal.
 "$JUBARTE" read accepted_jubarte.docx > accept_text_jubarte.txt
-if [ -f accepted_libreoffice.docx ]; then
+if [[ -f accepted_libreoffice.docx ]]; then
   "$JUBARTE" read accepted_libreoffice.docx > accept_text_libreoffice.txt
   "$JUBARTE" diff accepted_libreoffice.docx accepted_jubarte.docx \
     > accept_text.diff || true
@@ -98,7 +98,7 @@ fi
 
 # No tracked change may survive on either side.
 "$JUBARTE" changes accepted_jubarte.docx > changes_accepted_jubarte.log 2>&1 || true
-if [ -f accepted_libreoffice.docx ]; then
+if [[ -f accepted_libreoffice.docx ]]; then
   "$JUBARTE" changes accepted_libreoffice.docx > changes_accepted_libreoffice.log 2>&1 || true
 fi
 
@@ -106,7 +106,7 @@ fi
 "$JUBARTE" convert accepted_jubarte.docx -o accepted_jubarte.png --dpi 72 --force >/dev/null
 mv accepted_jubarte-page-01.png accept_page_1_jubarte.png 2>/dev/null \
   || mv accepted_jubarte-page-1.png accept_page_1_jubarte.png
-if [ -f accepted_libreoffice.docx ]; then
+if [[ -f accepted_libreoffice.docx ]]; then
   "$JUBARTE" convert accepted_libreoffice.docx -o accepted_libreoffice.png --dpi 72 --force >/dev/null
   mv accepted_libreoffice-page-01.png accept_page_1_libreoffice.png 2>/dev/null \
     || mv accepted_libreoffice-page-1.png accept_page_1_libreoffice.png

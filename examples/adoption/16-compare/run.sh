@@ -18,7 +18,7 @@ if command -v pandoc >/dev/null; then
   diff <(pandoc -t plain v1.docx) <(pandoc -t plain v2.docx) > compare_pandoc.diff
   rc=$?
   set -e
-  [ "$rc" -le 1 ] || exit "$rc"   # diff: 0 same, 1 differ, >1 error
+  [[ "$rc" -le 1 ]] || exit "$rc"   # diff: 0 same, 1 differ, >1 error
 else
   echo "skip: pandoc not installed"
 fi
@@ -35,7 +35,7 @@ fi
   else
     echo "soffice not installed"
   fi
-  if [ -x "$LO_PY" ]; then
+  if [[ -x "$LO_PY" ]]; then
     echo "trying: $LO_PY -c 'import uno' (UNO bridge smoke test)"
     set +e
     "$LO_PY" -c 'import uno' 2>&1 | head -3

@@ -32,10 +32,10 @@ show() {
     printf '%s\n' "$out" | head -n "$MAX_LINES"
     local lines
     lines=$(printf '%s\n' "$out" | wc -l | tr -d ' ')
-    if [ "$lines" -gt "$MAX_LINES" ]; then
+    if [[ "$lines" -gt "$MAX_LINES" ]]; then
       printf '… (%s more lines)\n' "$((lines - MAX_LINES))"
     fi
-    if [ "$status" -ne 0 ]; then
+    if [[ "$status" -ne 0 ]]; then
       printf '[exit %s]\n' "$status"
     fi
     printf '```\n'

@@ -129,12 +129,12 @@ one_version() {
   local want=${1:-} report versions
   report=$(version_report) || die "cannot read the version-bearing files"
   versions=$(printf '%s\n' "$report" | cut -f1 | sort -u)
-  if [ -n "$want" ]; then
-    if [ "$versions" != "$want" ]; then
+  if [[ -n "$want" ]]; then
+    if [[ "$versions" != "$want" ]]; then
       printf '%s\n' "$report" | awk -F'\t' -v w="$want" '$1 != w { print "        " $1 "  " $2 }' >&2
       die "these files are not on $want (above) — every file carries the same version"
     fi
-  elif [ "$(printf '%s\n' "$versions" | wc -l | tr -d ' ')" != 1 ]; then
+  elif [[ "$(printf '%s\n' "$versions" | wc -l | tr -d ' ')" != 1 ]]; then
     printf '%s\n' "$report" | sort | sed 's/^/        /' >&2
     die "the tree names more than one version (above) — bring every file to one version first"
   fi
@@ -143,9 +143,9 @@ one_version() {
 
 # --- arguments ----------------------------------------------------------------
 VER="" SUMMARY="" DRY_RUN=0 YES=0 SKIP_GATES=0 CHECK=0
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case "$1" in
-    --summary) [ $# -ge 2 ] || die "--summary takes the note"; SUMMARY=$2; shift 2 ;;
+    --summary) [[ $# -ge 2 ]] || die "--summary takes the note"; SUMMARY=$2; shift 2 ;;
     --summary=*) SUMMARY=${1#*=}; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --yes) YES=1; shift ;;
@@ -153,20 +153,20 @@ while [ $# -gt 0 ]; do
     --check) CHECK=1; shift ;;
     -h|--help) usage; exit 0 ;;
     -*) usage; die "unknown flag $1" ;;
-    *) [ -z "$VER" ] || die "one version only (got $VER and $1)"; VER=$1; shift ;;
+    *) [[ -z "$VER" ]] || die "one version only (got $VER and $1)"; VER=$1; shift ;;
   esac
 done
 
-if [ "$CHECK" = 1 ]; then
+if [[ "$CHECK" = 1 ]]; then
   version_report | sed 's/^/   /' >&2
   v=$(one_version)
   step "every version-bearing file is on $v"
   exit 0
 fi
 
-[ -n "$VER" ] || { usage; die "the version is required: scripts/mini-release.sh X.Y.Z --summary \"…\""; }
+[[ -n "$VER" ]] || { usage; die "the version is required: scripts/mini-release.sh X.Y.Z --summary \"…\""; }
 [[ "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$VER is not X.Y.Z (a pre-release goes through scripts/release.sh)"
-[ -n "$SUMMARY" ] || die "--summary is required: one sentence every channel gets"
+[[ -n "$SUMMARY" ]] || die "--summary is required: one sentence every channel gets"
 case "$SUMMARY" in *$'\n'*) die "--summary is one line" ;; esac
 TAG="v$VER"
 
@@ -177,23 +177,23 @@ for t in cargo git gh python3 npm; do
   command -v "$t" >/dev/null || die "$t is not on PATH"
 done
 command -v bun >/dev/null || command -v node >/dev/null || die "bun or node is needed (bump-version.mjs)"
-cargo nextest --version >/dev/null 2>&1 || [ "$SKIP_GATES" = 1 ] \
+cargo nextest --version >/dev/null 2>&1 || [[ "$SKIP_GATES" = 1 ]] \
   || die "cargo-nextest is missing: cargo install --locked cargo-nextest"
 step "tools"
 
-[ "$(git rev-parse --abbrev-ref HEAD)" = main ] || die "release from main (now on $(git rev-parse --abbrev-ref HEAD))"
+[[ "$(git rev-parse --abbrev-ref HEAD)" = main ]] || die "release from main (now on $(git rev-parse --abbrev-ref HEAD))"
 git fetch -q origin main --tags || die "git fetch origin failed"
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
+[[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]] \
   || die "main is not origin/main — pull or push first (git status -sb)"
-[ -z "$(git status --porcelain --untracked-files=no)" ] \
+[[ -z "$(git status --porcelain --untracked-files=no)" ]] \
   || die "the tree has uncommitted changes (git status) — commit or stash them"
 step "on main, in sync with origin/main, clean"
 
 git rev-parse -q --verify "refs/tags/$TAG" >/dev/null && die "$TAG already exists"
 PREV=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -1 || true)
-if [ -n "$PREV" ]; then
+if [[ -n "$PREV" ]]; then
   newest=$(printf '%s\n%s\n' "${PREV#v}" "$VER" | sort -V | tail -1)
-  [ "$newest" = "$VER" ] && [ "${PREV#v}" != "$VER" ] || die "$VER is not above the last release $PREV"
+  [[ "$newest" = "$VER" ]] && [[ "${PREV#v}" != "$VER" ]] || die "$VER is not above the last release $PREV"
 fi
 step "$TAG is new (last release ${PREV:-none})"
 
@@ -261,7 +261,7 @@ VER="$VER" TXT="$SUMMARY" awk '
 # The section must say more than the summary: release.yml publishes it.
 body=$(awk -v h="## [$VER] - " 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' CHANGELOG.md \
   | grep -vE '^[[:space:]]*$|^> \*\*Summary\.\*\*' || true)
-[ -n "$body" ] || die "## [$VER] holds only the summary — list the changes under ## [Unreleased] (### Fixed …) and rerun"
+[[ -n "$body" ]] || die "## [$VER] holds only the summary — list the changes under ## [Unreleased] (### Fixed …) and rerun"
 grep -F "[$VER]: https://github.com/jandira-tech/jubarte/releases/tag/$TAG" CHANGELOG.md >/dev/null || {
   VER="$VER" TAG="$TAG" awk '
     !done && /^\[[0-9]+\.[0-9]+\.[0-9]+\]: https:/ {
@@ -329,7 +329,7 @@ step "summary in Cargo.toml, jubarte-python/{Cargo,pyproject}.toml, jubarte-wasm
 one_version "$VER" >/dev/null
 
 # =============================================================================
-if [ "$SKIP_GATES" = 0 ]; then
+if [[ "$SKIP_GATES" = 0 ]]; then
   say "5. Gates (sequential cargo, per AGENTS.md)"
   cargo fmt --all --check
   cargo clippy --workspace --all-targets -- -D warnings
@@ -339,7 +339,7 @@ else
   say "5. Gates skipped (--skip-gates)"
 fi
 
-if [ "$DRY_RUN" = 1 ]; then
+if [[ "$DRY_RUN" = 1 ]]; then
   say "Dry run: nothing committed, tagged or pushed"
   git status --short >&2
   printf '\nReset with: git checkout -- . && git clean -n (review before -f)\n' >&2
@@ -356,10 +356,10 @@ git commit -q -m "chore(release): $TAG" -m "$SUMMARY"
 git tag -a "$TAG" -m "jubarte $TAG" -m "$SUMMARY"
 step "commit $(git rev-parse --short HEAD) and annotated tag $TAG"
 
-if [ "$YES" = 0 ]; then
+if [[ "$YES" = 0 ]]; then
   printf '\nPoint of no return: pushing main and %s starts release.yml, which publishes\ncrates.io, npm and PyPI. Type %s to continue: ' "$TAG" "$TAG" >&2
   read -r answer
-  [ "$answer" = "$TAG" ] || die "not confirmed — the commit and tag stay local (git tag -d $TAG; git reset --hard HEAD~1 to undo)"
+  [[ "$answer" = "$TAG" ]] || die "not confirmed — the commit and tag stay local (git tag -d $TAG; git reset --hard HEAD~1 to undo)"
 fi
 # shellcheck source=scripts/push_main.sh
 . scripts/push_main.sh

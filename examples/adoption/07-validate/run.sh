@@ -27,7 +27,7 @@ print("OPEN OK, paragraphs:", [p.text for p in d.paragraphs])' "$f"
     {
       timeout 180 soffice -env:UserInstallation=file:///tmp/lo_adopt_07 \
         --headless --norestore --convert-to pdf --outdir soffice_out "$f" 2>&1 || true
-      if [ -f "soffice_out/${stem}.pdf" ]; then
+      if [[ -f "soffice_out/${stem}.pdf" ]]; then
         echo "PDF WRITTEN"
         if command -v pdfinfo >/dev/null; then pdfinfo "soffice_out/${stem}.pdf" | grep -i pages; fi
         if command -v pdftotext >/dev/null; then
@@ -51,7 +51,7 @@ print("OPEN OK, paragraphs:", [p.text for p in d.paragraphs])' "$f"
   "$JUBARTE" validate "$f" --repair "repaired_${f}" --force \
     > "repair_jubarte_${stem}.log" 2>&1 || rc=$?
   echo "repair exit=${rc}" >> "repair_jubarte_${stem}.log"
-  if [ -f "repaired_${f}" ]; then
+  if [[ -f "repaired_${f}" ]]; then
     rc=0
     "$JUBARTE" validate "repaired_${f}" >> "repair_jubarte_${stem}.log" 2>&1 || rc=$?
     echo "revalidate exit=${rc}" >> "repair_jubarte_${stem}.log"
@@ -60,7 +60,7 @@ print("OPEN OK, paragraphs:", [p.text for p in d.paragraphs])' "$f"
   # The .NET Open XML SDK validator the repository uses at release, when its
   # prebuilt binary is present (it is not built by this script).
   VALIDATOR="$(cd ../../.. && pwd)/tools/validate-docx/bin/Release/net8.0/validate-docx"
-  if [ -x "$VALIDATOR" ]; then
+  if [[ -x "$VALIDATOR" ]]; then
     "$VALIDATOR" "$f" > "validate_ooxml_${stem}.log" 2>&1 || echo "exit=$?" >> "validate_ooxml_${stem}.log"
   else
     echo "skip: tools/validate-docx binary not present in this checkout" > "validate_ooxml_${stem}.log"

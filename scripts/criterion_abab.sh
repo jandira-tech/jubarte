@@ -62,9 +62,9 @@ die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 # recreated (#1797).
 checkout_at() {
   local dir=$STATE/$1 rev=$2
-  if [ -d "$dir" ]; then
-    if [ "$(git -C "$dir" rev-parse HEAD)" = "$(git rev-parse "$rev^{commit}")" ] \
-       && [ -z "$(git -C "$dir" status --porcelain)" ]; then
+  if [[ -d "$dir" ]]; then
+    if [[ "$(git -C "$dir" rev-parse HEAD)" = "$(git rev-parse "$rev^{commit}")" ]] \
+       && [[ -z "$(git -C "$dir" status --porcelain)" ]]; then
       return 0
     fi
     say "   $dir is dirty or not at $rev — discarded"
@@ -79,9 +79,9 @@ checkout_at prev "$PREV_TAG"
 
 # B: a directory as given; a revision in a clean worktree of its own
 # (HEAD itself stays in this checkout).
-if [ -d "$CAND" ]; then
+if [[ -d "$CAND" ]]; then
   B=$(cd "$CAND" && pwd)
-elif [ "$CAND" = HEAD ]; then
+elif [[ "$CAND" = HEAD ]]; then
   B=$ROOT
 else
   checkout_at cand "$CAND"
@@ -199,7 +199,7 @@ if only_a or only_b or len(a_cases) != len(b_cases):
 sys.exit(1 if bad else 0)
 PY
 
-if [ "$fail" = 0 ]; then
+if [[ "$fail" = 0 ]]; then
   say "done $(date '+%H:%M:%S') — no regression past the >5% bar and this run's self-noise"
 else
   say "done $(date '+%H:%M:%S') — FAILED (a failed run, missing estimates, a REGRESSION, or an UNDECIDABLE above)"

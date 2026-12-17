@@ -49,16 +49,16 @@ F5LB="${F5LB:-$OOXML/5lb102!.docx}"
 # neurotic_docx_bench randomized corpus. Increase wall-time coverage beyond the
 # four permanent fixtures without replacing them. Override with FILE_PAIRS_DIR.
 FILE_PAIRS_DIR="${FILE_PAIRS_DIR:-$OOXML/../neurotic_docx_bench/corpus/word_based/docx_source_randomized}"
-if [ ! -d "$FILE_PAIRS_DIR" ]; then
+if [[ ! -d "$FILE_PAIRS_DIR" ]]; then
   FILE_PAIRS_DIR="${FILE_PAIRS_DIR_ALT:-${BENCH_DIR:-$CRATE/../neurotic_docx_bench}/corpus/word_based/docx_source_randomized}"
 fi
 # Default sample pairs (short + mid + dense-ish short-into-long). Empty FILE_SAMPLE=0 to skip.
 FILE_SAMPLE="${FILE_SAMPLE:-1}"
 
-[ -x "$BASE" ] || { echo "error: base not executable: $BASE" >&2; exit 2; }
-[ -x "$CAND" ] || { echo "error: cand not executable: $CAND" >&2; exit 2; }
+[[ -x "$BASE" ]] || { echo "error: base not executable: $BASE" >&2; exit 2; }
+[[ -x "$CAND" ]] || { echo "error: cand not executable: $CAND" >&2; exit 2; }
 for f in "$PDENSE_A" "$PDENSE_B" "$RFP17" "$RFP17_REDLINE" "$F5LB"; do
-  [ -f "$f" ] || { echo "error: missing fixture: $f" >&2; exit 2; }
+  [[ -f "$f" ]] || { echo "error: missing fixture: $f" >&2; exit 2; }
 done
 
 # Loadavg guard (plan C2): refuse A/B-win claims when the machine is hot.
@@ -76,12 +76,12 @@ mkdir -p "$OUT"
 {
   echo "# loadavg_raw=$LOAD_RAW"
   echo "# load1=$LOAD1 ncpu=$NCPU high_load=$HIGH_LOAD"
-  if [ "$HIGH_LOAD" -eq 1 ]; then
+  if [[ "$HIGH_LOAD" -eq 1 ]]; then
     echo "# WARNING: loadavg ($LOAD1) > ncpu ($NCPU) at start — A/B-win claims are INVALID"
     echo "#          Report absolute numbers only; do not declare a winner."
   fi
 } | tee "$OUT/loadavg.txt"
-if [ "$HIGH_LOAD" -eq 1 ]; then
+if [[ "$HIGH_LOAD" -eq 1 ]]; then
   echo ""
   echo "################################################################"
   echo "# WARNING: machine loadavg ($LOAD1) > ncpu ($NCPU)"
@@ -123,12 +123,12 @@ fixtures=(
 )
 
 # Extra sample: file_i_v_file_{i+1} redline pairs (increase N for wall distribution).
-if [ "$FILE_SAMPLE" != "0" ] && [ -d "$FILE_PAIRS_DIR" ]; then
+if [[ "$FILE_SAMPLE" != "0" ]] && [[ -d "$FILE_PAIRS_DIR" ]]; then
   for pair in "file_1|file_2" "file_50|file_51" "file_100|file_101" "file_130|file_131"; do
     IFS='|' read -r fa fb <<<"$pair"
     a="$FILE_PAIRS_DIR/${fa}.docx"
     b="$FILE_PAIRS_DIR/${fb}.docx"
-    if [ -f "$a" ] && [ -f "$b" ]; then
+    if [[ -f "$a" ]] && [[ -f "$b" ]]; then
       fixtures+=("${fa}_v_${fb}|$a|$b")
     else
       echo "warn: skip ${fa}_v_${fb} (missing under $FILE_PAIRS_DIR)" >&2
@@ -157,7 +157,7 @@ done
 
 echo "=== DONE matrix → $OUT/summary.tsv ==="
 cat "$OUT/summary.tsv"
-if [ "$HIGH_LOAD" -eq 1 ]; then
+if [[ "$HIGH_LOAD" -eq 1 ]]; then
   echo ""
   echo "################################################################"
   echo "# REMINDER: high_load=1 — do NOT declare A or B the winner."

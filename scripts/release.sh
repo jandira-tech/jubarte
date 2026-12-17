@@ -299,8 +299,8 @@ VER=""
 DRY_RUN=0; YES=0; SKIP_GATES=0; NO_WAIT=0; CHECKLIST=0; LOCAL_PUBLISH=0; LOCAL_CRATES=0; OPEN_DOCS=0
 CHANGELOG_SUMMARY=""; CRATES_SUMMARY=""; NPM_SUMMARY=""
 PYPI_SUMMARY=""; GITHUB_SUMMARY=""; DOCS_UPDATED=""
-need() { [ -n "${2:-}" ] || { echo "missing value for $1" >&2; exit 2; }; }
-while [ $# -gt 0 ]; do
+need() { [[ -n "${2:-}" ]] || { echo "missing value for $1" >&2; exit 2; }; }
+while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)    DRY_RUN=1 ;;
     --yes)        YES=1 ;;
@@ -318,7 +318,7 @@ while [ $# -gt 0 ]; do
     --how-readme-and-other-docs-were-updated) need "$@"; DOCS_UPDATED=$2; shift ;;
     -h|--help)    usage; exit 0 ;;
     -*)           echo "unknown flag: $1" >&2; usage; exit 2 ;;
-    *)            if [ -z "$VER" ]; then VER="$1"
+    *)            if [[ -z "$VER" ]]; then VER="$1"
                   else echo "unexpected arg: $1" >&2; exit 2; fi ;;
   esac
   shift
@@ -327,7 +327,7 @@ done
 # --checklist prints the one source of truth and leaves — before any
 # validation and before the preflight, so it needs no summaries, no main
 # branch, no clean tree, and runs no command and no network.
-if [ "$CHECKLIST" = 1 ]; then
+if [[ "$CHECKLIST" = 1 ]]; then
   print_checklist
   exit 0
 fi
@@ -350,16 +350,16 @@ for pair in \
   "--github-summary|$GITHUB_SUMMARY" \
   "--how-readme-and-other-docs-were-updated|$DOCS_UPDATED"; do
   # A value that folds to spaces only is as missing as an absent one.
-  [ -n "$(printf '%s' "${pair#*|}" | tr -d ' ')" ] || missing="$missing ${pair%%|*}"
+  [[ -n "$(printf '%s' "${pair#*|}" | tr -d ' ')" ]] || missing="$missing ${pair%%|*}"
 done
-if [ -n "$missing" ] || [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  [ -n "$missing" ] && printf 'missing required summaries:%s\n' "$missing" >&2
+if [[ -n "$missing" ]] || [[ ! "$VER" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  [[ -n "$missing" ]] && printf 'missing required summaries:%s\n' "$missing" >&2
   usage
   exit 2
 fi
 # --no-wait changes what this machine uploads to PyPI; without
 # --local-publish nothing is uploaded from here.
-if [ "$NO_WAIT" = 1 ] && [ "$LOCAL_PUBLISH" = 0 ]; then
+if [[ "$NO_WAIT" = 1 ]] && [[ "$LOCAL_PUBLISH" = 0 ]]; then
   echo "--no-wait needs --local-publish: release.yml's publish PyPI job uploads the CI wheels" >&2
   exit 2
 fi
@@ -371,7 +371,7 @@ step() { printf '  - %s\n' "$*"; }
 # Idempotent: die and the EXIT trap both call it (#2036).
 _JUBARTE_MBX_GC_PAUSED=0
 restore_mbx_auto_gc() {
-  if [ "${_JUBARTE_MBX_GC_PAUSED:-}" = 1 ]; then
+  if [[ "${_JUBARTE_MBX_GC_PAUSED:-}" = 1 ]]; then
     _JUBARTE_MBX_GC_PAUSED=0
     mbx settings set gc.auto true >/dev/null 2>&1 || true
   fi
@@ -403,8 +403,8 @@ crates_has()  { scripts/publish_crates.sh "$VER" --pending 2>/dev/null | tail -1
 # (jubarte-python/mcp); a release holds all three.
 pypi_dist_has() { curl -sf --max-time 15 "https://pypi.org/pypi/$1/json" | python3 -c 'import json, sys; sys.exit(sys.argv[1] not in json.load(sys.stdin)["releases"])' "$VER"; }
 pypi_has()    { pypi_dist_has jubarte-docx && pypi_dist_has jubarte-redlines && pypi_dist_has jubarte-mcp; }
-npm_has()     { [ "$(npm view "jubarte-wasm@$VER" version 2>/dev/null)" = "$VER" ]; }
-npm_cli_has() { [ "$(npm view "jubarte-redlines@$VER" version 2>/dev/null)" = "$VER" ]; }
+npm_has()     { [[ "$(npm view "jubarte-wasm@$VER" version 2>/dev/null)" = "$VER" ]]; }
+npm_cli_has() { [[ "$(npm view "jubarte-redlines@$VER" version 2>/dev/null)" = "$VER" ]]; }
 ghrel_has()   { gh release view "$TAG" -R jandira-tech/jubarte >/dev/null 2>&1; }
 # The release carries every advertised wheel and the sdist. release.yml
 # creates the release first and attaches its assets after (0.11.2: step 11
@@ -441,7 +441,7 @@ release_run() {
 ci_job_state() {
   local run_id
   read -r run_id _ <<<"$(release_run)"
-  [ -n "${run_id:-}" ] || return 0
+  [[ -n "${run_id:-}" ]] || return 0
   gh run view "$run_id" --json jobs \
     -q ".jobs[] | select(.name == \"$1\") | .conclusion" -R jandira-tech/jubarte </dev/null 2>/dev/null || true
 }
@@ -475,7 +475,7 @@ eventually() {
   local i
   for i in $(seq 1 12); do
     "$@" && return 0
-    [ "$i" = 12 ] || sleep 10
+    [[ "$i" = 12 ]] || sleep 10
   done
   return 1
 }
@@ -498,12 +498,12 @@ bump_kind() {
   done
   IFS=. read -r -a a <<<"$1"
   IFS=. read -r -a b <<<"$2"
-  if [ "${b[0]}" -ne "${a[0]}" ]; then
-    [ "${b[0]}" -gt "${a[0]}" ] && echo major
-  elif [ "${b[1]}" -ne "${a[1]}" ]; then
-    [ "${b[1]}" -gt "${a[1]}" ] && echo minor
+  if [[ "${b[0]}" -ne "${a[0]}" ]]; then
+    [[ "${b[0]}" -gt "${a[0]}" ]] && echo major
+  elif [[ "${b[1]}" -ne "${a[1]}" ]]; then
+    [[ "${b[1]}" -gt "${a[1]}" ]] && echo minor
   else
-    [ "${b[2]}" -gt "${a[2]}" ] && echo patch
+    [[ "${b[2]}" -gt "${a[2]}" ]] && echo patch
   fi
 }
 # The body of CHANGELOG.md's `## [$VER] - date` section: the lines
@@ -539,7 +539,7 @@ patch_public_additions() {
   _JUBARTE_API_DIR=""
   _jubarte_api_prev_exit() { :; }
   saved=$(trap -p EXIT || true)
-  if [ -n "$saved" ]; then
+  if [[ -n "$saved" ]]; then
     body=${saved#trap -- }
     body=${body% EXIT}
     eval "_jubarte_api_prev_exit() { eval $body; }"
@@ -548,7 +548,7 @@ patch_public_additions() {
   _JUBARTE_API_LISTING=$(mktemp "${TMPDIR:-/tmp}/jubarte-api-head.XXXXXX")
   # One rustdoc build of the previous tag. HEAD below is the other build;
   # step 6 writes the snapshot that ships.
-  if [ -d target ]; then parent=target; else parent="${TMPDIR:-/tmp}"; fi
+  if [[ -d target ]]; then parent=target; else parent="${TMPDIR:-/tmp}"; fi
   _JUBARTE_API_DIR=$(mktemp -d "$parent/jubarte-api-prev.XXXXXX")
   git worktree add "$_JUBARTE_API_DIR" "v$prev"
   mkdir -p "$_JUBARTE_API_DIR/scripts"
@@ -558,20 +558,20 @@ patch_public_additions() {
   python3 scripts/api_snapshot.py --emit "$_JUBARTE_API_LISTING"
   rc=0
   added=$(python3 scripts/api_snapshot.py --added "$old" "$_JUBARTE_API_LISTING") || rc=$?
-  if [ "$rc" -eq 1 ] && [ -n "$added" ]; then
+  if [[ "$rc" -eq 1 ]] && [[ -n "$added" ]]; then
     die "$VER is a patch, but it adds public API paths a patch cannot carry:
 $(printf '%s\n' "$added" | sed 's/^/  /')
 new public items take a minor bump (docs/maintainers/VERSIONING.md) — release $minor instead"
   fi
-  [ "$rc" -eq 0 ] || die "the public API listing comparison failed (scripts/api_snapshot.py --added, exit $rc) — release $minor instead, or fix the listings above"
+  [[ "$rc" -eq 0 ]] || die "the public API listing comparison failed (scripts/api_snapshot.py --added, exit $rc) — release $minor instead, or fix the listings above"
   rm -f "$_JUBARTE_API_LISTING"
   _JUBARTE_API_LISTING=""
-  if [ -n "$_JUBARTE_API_DIR" ]; then
+  if [[ -n "$_JUBARTE_API_DIR" ]]; then
     git worktree remove --force "$_JUBARTE_API_DIR" 2>/dev/null || true
     rm -rf "$_JUBARTE_API_DIR"
     _JUBARTE_API_DIR=""
   fi
-  if [ -n "$saved" ]; then
+  if [[ -n "$saved" ]]; then
     eval "$saved"
   else
     trap - EXIT
@@ -587,7 +587,7 @@ new public items take a minor bump (docs/maintainers/VERSIONING.md) — release 
 bump_gate() {
   local prev=${1#v} kind minor
   kind=$(bump_kind "$prev" "$VER") || die "$VER is not above the previous release $prev"
-  if [ "$kind" != patch ]; then
+  if [[ "$kind" != patch ]]; then
     step "$prev -> $VER is a $kind bump: new features and API changes may ship"
     return 0
   fi
@@ -601,7 +601,7 @@ bump_gate() {
   # one a user depends on directly may not reach the facade's API.
   local crates crate
   crates=$(semver_crates "v$prev") || die "cannot read the crates of v$prev"
-  [ -n "$crates" ] || die "no crate of $VER is in v$prev to compare with: a patch needs that baseline (docs/maintainers/VERSIONING.md)"
+  [[ -n "$crates" ]] || die "no crate of $VER is in v$prev to compare with: a patch needs that baseline (docs/maintainers/VERSIONING.md)"
   for crate in $crates; do
     cargo semver-checks check-release -p "$crate" --baseline-rev "v$prev" \
         --release-type patch --default-features \
@@ -617,10 +617,10 @@ package_name() { sed -n '/^\[package\]/,/^\[/s/^name = "\([^"]*\)".*/\1/p' | hea
 semver_crates() {
   local manifest name
   for manifest in Cargo.toml crates/*/Cargo.toml; do
-    [ -f "$manifest" ] || continue
+    [[ -f "$manifest" ]] || continue
     name=$(package_name < "$manifest")
-    [ -n "$name" ] || continue
-    [ "$(git show "$1:$manifest" 2>/dev/null | package_name)" = "$name" ] && echo "$name"
+    [[ -n "$name" ]] || continue
+    [[ "$(git show "$1:$manifest" 2>/dev/null | package_name)" = "$name" ]] && echo "$name"
   done
   return 0
 }
@@ -680,7 +680,7 @@ unlisted_prs() {
         { while (match($0, /#[0-9]+/)) { print substr($0, RSTART + 1, RLENGTH - 1); $0 = substr($0, RSTART + RLENGTH) } }'); do
       case "$cited" in *" $r "*) hit=1; break ;; esac
     done
-    [ "$hit" = 1 ] || echo "$n"
+    [[ "$hit" = 1 ]] || echo "$n"
   done
 }
 # GitHub's open security findings (#1750), one per line: "<kind> <id>
@@ -695,7 +695,7 @@ security_findings() {
   # (#1761).
   admin=$(gh api "$api" -q .permissions.admin </dev/null) \
     || { echo "  ! gh cannot read the repository's permissions" >&2; return 1; }
-  [ "$admin" = true ] \
+  [[ "$admin" = true ]] \
     || { echo "  ! this gh token is no admin of $api, and GitHub shows it no unpublished advisory (a private report, a draft): an empty list would prove nothing — use an admin's token" >&2; return 1; }
   # A draft is patched when one of its patched versions names this release,
   # bare or after an operator (">= $VER"): the release that is the fix.
@@ -703,15 +703,15 @@ security_findings() {
   out=$(gh api "$api/security-advisories?per_page=100" --paginate \
           -q '.[] | select(.state == "triage" or .state == "draft") | "advisory-\(.state) \(.ghsa_id) \(.severity // "unrated") \(if any(.vulnerabilities[]?; (.patched_versions // "") | test("'"$ver_re"'")) then "patched" else "unpatched" end)"' </dev/null) \
     || { echo "  ! gh cannot read the repository security advisories" >&2; return 1; }
-  [ -z "$out" ] || printf '%s\n' "$out"
+  [[ -z "$out" ]] || printf '%s\n' "$out"
   out=$(gh api "$api/dependabot/alerts?state=open&per_page=100" --paginate \
           -q '.[] | "dependabot #\(.number) \(.security_advisory.severity // "unrated") \(.security_advisory.ghsa_id)/\(.dependency.package.name)"' </dev/null) \
     || { echo "  ! gh cannot read the open Dependabot alerts" >&2; return 1; }
-  [ -z "$out" ] || printf '%s\n' "$out"
+  [[ -z "$out" ]] || printf '%s\n' "$out"
   out=$(gh api "$api/code-scanning/alerts?state=open&per_page=100" --paginate \
           -q '.[] | "code-scanning #\(.number) \(.rule.security_severity_level // "unrated") \(.rule.id)@\(.most_recent_instance.location.path)"' </dev/null) \
     || { echo "  ! gh cannot read the open code-scanning alerts" >&2; return 1; }
-  [ -z "$out" ] || printf '%s\n' "$out"
+  [[ -z "$out" ]] || printf '%s\n' "$out"
 }
 # The findings on stdin that block a release: SECURITY.md ships no confirmed
 # medium-or-higher finding, and a report still in triage is unconfirmed
@@ -724,9 +724,9 @@ security_blocking() {
 security_gate() {
   local findings blocking
   findings=$(security_findings) || die "cannot read GitHub's security findings (above) — check gh auth status, then rerun"
-  [ -z "$findings" ] || { step "open security findings:"; printf '%s\n' "$findings" | sed 's/^/        /'; }
+  [[ -z "$findings" ]] || { step "open security findings:"; printf '%s\n' "$findings" | sed 's/^/        /'; }
   blocking=$(printf '%s\n' "$findings" | security_blocking)
-  [ -z "$blocking" ] \
+  [[ -z "$blocking" ]] \
     || die "these security findings block the release (SECURITY.md): $(printf '%s\n' "$blocking" | paste -sd ';' - | sed 's/;/; /g') — fix them, or dismiss each with its reason on GitHub (a draft this release fixes names $VER as its patched version), then rerun"
   step "security: no advisory in triage, no unpatched draft above low, no open medium-or-higher Dependabot or code-scanning alert"
 }
@@ -740,8 +740,8 @@ gh_note() {
 # summary in its body, which release.yml prepends to the release notes.
 # 0.13.0's tag held the summary as its subject and an empty body (#1755).
 tag_shape_ok() {
-  [ "$(git tag -l --format='%(objecttype)' "$TAG")" = tag ] || return 1
-  [ "$(git tag -l --format='%(contents:subject)' "$TAG")" = "jubarte $TAG" ] || return 1
+  [[ "$(git tag -l --format='%(objecttype)' "$TAG")" = tag ]] || return 1
+  [[ "$(git tag -l --format='%(contents:subject)' "$TAG")" = "jubarte $TAG" ]] || return 1
   git tag -l --format='%(contents:body)' "$TAG" | grep -F -e "$GITHUB_SUMMARY" >/dev/null
 }
 # docs/adoption labels each row released, main or pending; a release ships
@@ -749,9 +749,9 @@ tag_shape_ok() {
 # (#1754). Lists those rows; fails when the pages cannot be read.
 adoption_main_rows() {
   local rc=0
-  [ -d docs/adoption ] || return 1
+  [[ -d docs/adoption ]] || return 1
   grep -rnE "^\|.*\|[[:space:]]*(\`main\`|\*\*main\*\*|main)[[:space:]]*\|[[:space:]]*\$" --include='*.md' docs/adoption || rc=$?
-  [ "$rc" -le 1 ]
+  [[ "$rc" -le 1 ]]
 }
 # Each tracked file that can carry a comment and lacks SPDX-License-Identifier
 # in its first 4 KiB (the 0.13.0 audit found six by hand, #1754).
@@ -774,7 +774,7 @@ headerless_files() {
 # release tree (#1751): true when this tree is it, through any link.
 canonical_checkout() {
   local canon=${JUBARTE_CANONICAL_CHECKOUT:-$HOME/T/jubarte-redlines}
-  [ -d "$canon" ] && [ "$(cd "$canon" && pwd -P)" = "$(pwd -P)" ]
+  [[ -d "$canon" ]] && [[ "$(cd "$canon" && pwd -P)" = "$(pwd -P)" ]]
 }
 # HEAD's check runs that did not pass, put in front of the releaser (#1751).
 # A red run may be billing, quota or an offline runner, so the run goes on.
@@ -789,13 +789,13 @@ head_ci_report() {
   reds=$(printf '%s\n' "$runs" | sed -n 's/^red //p')
   total=$(printf '%s' "$runs" | grep -c '' || true)
   passed=$(printf '%s\n' "$runs" | grep -c '^ok$' || true)
-  if [ -n "$reds" ]; then
+  if [[ -n "$reds" ]]; then
     echo "  CHECK NOW  HEAD's check runs that did not pass — read each log; fix only genuine test or coverage failures:"
     printf '%s\n' "$reds" | sed 's/^/             /'
-  elif [ "$total" = 0 ]; then
+  elif [[ "$total" = 0 ]]; then
     # no run at all is no evidence, not green (#1763)
     echo "  CHECK NOW  HEAD has no check run: its workflows never ran — read gh run list -R jandira-tech/jubarte --commit $sha"
-  elif [ "$passed" = 0 ]; then
+  elif [[ "$passed" = 0 ]]; then
     echo "  CHECK NOW  none of HEAD's $total check runs succeeded (each was skipped or neutral), so nothing passed — read gh run list -R jandira-tech/jubarte --commit $sha"
   else
     step "every check run of HEAD passed ($passed passed, $((total - passed)) skipped or neutral)"
@@ -807,7 +807,7 @@ head_ci_report() {
 cancel_queued_ci() {
   local id name n=0
   while read -r id name; do
-    if [ -z "$id" ] || [ "$name" = Release ]; then continue; fi
+    if [[ -z "$id" ]] || [[ "$name" = Release ]]; then continue; fi
     gh run cancel "$id" -R jandira-tech/jubarte >/dev/null 2>&1 && n=$((n + 1))
   done < <(gh run list -L 100 --json databaseId,name,status \
              -q '.[] | select(.status != "completed") | "\(.databaseId) \(.name)"' -R jandira-tech/jubarte </dev/null 2>/dev/null)
@@ -860,7 +860,7 @@ app_test_gate() {
   # previous body is a script-level function, as patch_public_additions does.
   saved=$(trap -p EXIT || true)
   _jubarte_app_gate_prev_exit() { :; }
-  if [ -n "$saved" ]; then
+  if [[ -n "$saved" ]]; then
     body=${saved#trap -- }
     body=${body% EXIT}
     eval "_jubarte_app_gate_prev_exit() { eval $body; }"
@@ -873,20 +873,20 @@ app_test_gate() {
   git archive HEAD | tar -x -C "$gate"
   mkdir "$gate/jubarte-app"
   git -C "$APP_REPO" archive HEAD | tar -x -C "$gate/jubarte-app"
-  [ -d "$gate/jubarte-app/src-tauri" ] \
+  [[ -d "$gate/jubarte-app/src-tauri" ]] \
     || die "the app checkout at $APP_REPO has no src-tauri — step 0's preflight proved the wrong one?"
   if ! (cd "$gate/jubarte-app/src-tauri" && cargo test) >"$gate/cargo-test.log" 2>&1; then
-    if [ -n "${JUBARTE_APP_GATE_KEEP:-}" ]; then
+    if [[ -n "${JUBARTE_APP_GATE_KEEP:-}" ]]; then
       die "the app's cargo test fails against the engine at HEAD — fix the app on its main (or take the engine API break out), then rerun; the tag and every publish are still ahead. The fresh layout is kept at $gate (JUBARTE_APP_GATE_KEEP; the cargo output is $gate/cargo-test.log)"
     fi
     echo "── the app's cargo test, tail of $gate/cargo-test.log ──" >&2
     tail -n 40 "$gate/cargo-test.log" >&2
     rm -rf "$gate"
-    if [ -n "$saved" ]; then eval "$saved"; else trap - EXIT; fi
+    if [[ -n "$saved" ]]; then eval "$saved"; else trap - EXIT; fi
     die "the app's cargo test fails against the engine at HEAD (tail above) — fix the app on its main (or take the engine API break out), then rerun; the tag and every publish are still ahead. JUBARTE_APP_GATE_KEEP=1 keeps the throwaway layout"
   fi
   rm -rf "$gate"
-  if [ -n "$saved" ]; then eval "$saved"; else trap - EXIT; fi
+  if [[ -n "$saved" ]]; then eval "$saved"; else trap - EXIT; fi
   step "the app's cargo test passes against the engine at HEAD (fresh jubarte-app layout)"
 }
 
@@ -896,7 +896,7 @@ say "0. Preflight"
 
 ! canonical_checkout \
   || die "this is the canonical checkout ($(pwd -P)), the owner's working tree — release from a clean worktree of main: git worktree add <dir> main (AGENTS.md)"
-[ "$(git branch --show-current)" = "main" ] \
+[[ "$(git branch --show-current)" = "main" ]] \
   || die "release from main only (current: $(git branch --show-current))"
 
 # mbx auto-gc can prune binding targets mid-run (#2036). Pause it only
@@ -906,7 +906,7 @@ say "0. Preflight"
 # mbx on PATH: nothing happens.
 if command -v mbx >/dev/null 2>&1; then
   _jubarte_mbx_gc=$(mbx settings get gc.auto 2>/dev/null | tr -d '[:space:]' || true)
-  if [ "$_jubarte_mbx_gc" = "true" ]; then
+  if [[ "$_jubarte_mbx_gc" = "true" ]]; then
     mbx settings set gc.auto false
     _JUBARTE_MBX_GC_PAUSED=1
     trap restore_mbx_auto_gc EXIT
@@ -915,10 +915,10 @@ fi
 unset _jubarte_mbx_gc || true
 
 git fetch --quiet origin main
-[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
+[[ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ]] \
   || die "main is not in sync with origin/main — push/pull first"
 
-[ -z "$(git status --porcelain)" ] \
+[[ -z "$(git status --porcelain)" ]] \
   || die "working tree is dirty — commit or stash first:
 $(git status --porcelain | sed 's/^/       /')"
 head_ci_report
@@ -930,15 +930,15 @@ done
 gh auth status >/dev/null 2>&1 || die "gh not authenticated — run \`gh auth login\`"
 # release.yml publishes the registries through OIDC; tokens are asked for
 # only when this machine publishes instead.
-if [ "$LOCAL_PUBLISH" = 1 ] || [ "$LOCAL_CRATES" = 1 ]; then
+if [[ "$LOCAL_PUBLISH" = 1 ]] || [[ "$LOCAL_CRATES" = 1 ]]; then
   # Where cargo reads them, and scripts/publish.sh's readiness too.
-  [ -s "${CARGO_HOME:-$HOME/.cargo}/credentials.toml" ] || [ -s "${CARGO_HOME:-$HOME/.cargo}/credentials" ] \
-    || [ -n "${CARGO_REGISTRY_TOKEN:-}" ] \
+  [[ -s "${CARGO_HOME:-$HOME/.cargo}/credentials.toml" ]] || [[ -s "${CARGO_HOME:-$HOME/.cargo}/credentials" ]] \
+    || [[ -n "${CARGO_REGISTRY_TOKEN:-}" ]] \
     || die "no crates.io credentials — run \`cargo login\`"
 fi
-if [ "$LOCAL_PUBLISH" = 1 ]; then
+if [[ "$LOCAL_PUBLISH" = 1 ]]; then
   npm whoami >/dev/null 2>&1 || die "not logged in to npm — run \`npm login\`"
-  [ -n "${UV_PUBLISH_TOKEN:-}" ] \
+  [[ -n "${UV_PUBLISH_TOKEN:-}" ]] \
     || die "UV_PUBLISH_TOKEN not set — a pypi-… API token for \`uv publish\`"
 fi
 step "tools + credentials OK"
@@ -946,7 +946,7 @@ step "tools + credentials OK"
 # repository does not track it): prove it can run before anything is
 # published, not after (0.11.2 found out at step 13).
 APP_REPO=${JUBARTE_APP_DIR:-jubarte-app}
-[ -x "$APP_REPO/scripts/release-engine.sh" ] \
+[[ -x "$APP_REPO/scripts/release-engine.sh" ]] \
   || die "no app checkout with scripts/release-engine.sh at $APP_REPO — git clone https://github.com/arthrod/jubarte-app jubarte-app (or export JUBARTE_APP_DIR)"
 # The app's gh calls resolve the app repository from its own checkout; a
 # GH_REPO in this shell would send them elsewhere (#1747).
@@ -999,7 +999,7 @@ say "1. Version sync → $VER"
 # =============================================================================
 
 CUR="$(crate_ver)"
-if [ "$CUR" = "$VER" ]; then
+if [[ "$CUR" = "$VER" ]]; then
   step "Cargo.toml already at $VER (resume)"
 elif command -v bun >/dev/null; then
   JUBARTE_RELEASE_SH=1 bun scripts/bump-version.mjs "$VER"
@@ -1062,9 +1062,9 @@ for f in Cargo.toml jubarte-python/Cargo.toml jubarte-wasm/Cargo.toml \
   # a comment may follow the version (the root Cargo.toml has one)
   grep -Eq "^version = \"$VER\"[[:space:]]*(#.*)?$" "$f" || half_bumped "$f"
 done
-[ "$(grep -c "jubarte-docx\(\[mcp\]\)\?==$VER\"" jubarte-python/compat/pyproject.toml)" = 2 ] \
+[[ "$(grep -c "jubarte-docx\(\[mcp\]\)\?==$VER\"" jubarte-python/compat/pyproject.toml)" = 2 ]] \
   || half_bumped "jubarte-python/compat/pyproject.toml (its jubarte-docx pins)"
-[ "$(grep -c "jubarte-docx\[mcp\]==$VER\"" jubarte-python/mcp/pyproject.toml)" = 1 ] \
+[[ "$(grep -c "jubarte-docx\[mcp\]==$VER\"" jubarte-python/mcp/pyproject.toml)" = 1 ]] \
   || half_bumped "jubarte-python/mcp/pyproject.toml (its jubarte-docx[mcp] pin)"
 for f in jubarte-wasm/npm/package.json jubarte-wasm/cli/package.json \
          gemini-extension.json; do
@@ -1125,7 +1125,7 @@ if changelog_placeholders >&2; then
 fi
 missing_prs=$(unlisted_prs "$PREV_RELEASE") \
   || die "cannot tell which PRs merged since $PREV_RELEASE the notes owe (above)"
-[ -z "$missing_prs" ] \
+[[ -z "$missing_prs" ]] \
   || die "CHANGELOG.md's $VER section cites none of these user-facing PRs merged since $PREV_RELEASE, or issues their fix/feat commits name: $(printf '%s\n' "$missing_prs" | paste -sd ' ' -) — cite each by its number or an issue it closes, or skip it with a \`<!-- changelog-skip: #N -->\` line"
 step "every user-facing PR merged since $PREV_RELEASE is cited"
 check_now 2
@@ -1154,16 +1154,16 @@ say "3. release_info — the benchmark evidence of $VER"
 # --rehearse) has no evidence yet: it says so and goes on, so the steps
 # after this one are rehearsed too. A release, or a dry run where any of
 # this version's evidence exists, checks all of it.
-if [ "$DRY_RUN" = 1 ] && ! ls release_info/*_"$VER"_* >/dev/null 2>&1; then
+if [[ "$DRY_RUN" = 1 ]] && ! ls release_info/*_"$VER"_* >/dev/null 2>&1; then
   echo "  ! DRY RUN: release_info/ holds no $VER evidence yet — its checks are skipped; a release stops here until the bench flow writes the six files" >&2
 else
   BENCH_ROOT=""
-  if [ -n "${NEUROTIC_DOCX_BENCH:-}" ] && [ -d "$NEUROTIC_DOCX_BENCH" ]; then
+  if [[ -n "${NEUROTIC_DOCX_BENCH:-}" ]] && [[ -d "$NEUROTIC_DOCX_BENCH" ]]; then
     BENCH_ROOT="$NEUROTIC_DOCX_BENCH"
-  elif [ -d ../neurotic_docx_bench ]; then
+  elif [[ -d ../neurotic_docx_bench ]]; then
     BENCH_ROOT="$(cd ../neurotic_docx_bench && pwd)"
   fi
-  if [ -n "$BENCH_ROOT" ]; then
+  if [[ -n "$BENCH_ROOT" ]]; then
     python3 scripts/check_release_info.py "$VER" --bench-root "$BENCH_ROOT" \
       || die "release_info/ does not carry $VER's six files, or they do not match the bench's files — run the bench flow that writes them (release_info/README.md), commit them, then rerun"
     step "six files verified: samples + results + website/app data (sha256 columns checked against $BENCH_ROOT)"
@@ -1200,7 +1200,7 @@ say "App gate — the app's tests on the engine at HEAD"
 # No tag-based skip: a tag that already exists proves no app-gate pass (a
 # tag made before this gate, or a --skip-gates first run, would publish
 # untested); without --locked a resumed run runs the gate the same way.
-if [ "$SKIP_GATES" = 0 ]; then
+if [[ "$SKIP_GATES" = 0 ]]; then
   app_test_gate
 else
   step "app gate skipped (--skip-gates — proven on the first pass)"
@@ -1222,7 +1222,7 @@ EOF
 # What the docs statement is about: README/docs files touched since the last
 # release tag (the version sync above already moved the README badge).
 PREV_TAG=$(last_release_tag || true)
-if [ -n "$PREV_TAG" ]; then
+if [[ -n "$PREV_TAG" ]]; then
   step "docs changed since $PREV_TAG:"
   { git diff --name-only "$PREV_TAG" -- '*.md' 'docs/' 'skills/'; \
     git ls-files --others --exclude-standard -- '*.md' 'docs/' 'skills/'; } \
@@ -1230,7 +1230,7 @@ if [ -n "$PREV_TAG" ]; then
 fi
 step "how they were updated: $DOCS_UPDATED"
 main_rows=$(adoption_main_rows) || die "cannot read docs/adoption's status labels"
-if [ -n "$main_rows" ]; then
+if [[ -n "$main_rows" ]]; then
   printf '%s\n' "$main_rows" | sed 's/^/        /' >&2
   die "docs/adoption still labels these rows main, and $VER ships them — flip each to released"
 fi
@@ -1342,11 +1342,11 @@ step "all five summaries + docs statement staged"
 # =============================================================================
 bash scripts/security-check.sh
 headerless=$(headerless_files) || die "cannot list the tracked files (git ls-files)"
-if [ -n "$headerless" ]; then
+if [[ -n "$headerless" ]]; then
   printf '%s\n' "$headerless" | sed 's/^/        /' >&2
   die "these files carry no SPDX-License-Identifier in their first 4 KiB — add the header (AGENTS.md, Licensing and provenance)"
 fi
-if [ "$SKIP_GATES" = 0 ]; then
+if [[ "$SKIP_GATES" = 0 ]]; then
   say "5. Gates (sequential cargo, per AGENTS.md)"
   # The bindings declare separate workspaces; root fmt cannot reach them.
   cargo fmt --all --manifest-path Cargo.toml --check
@@ -1411,11 +1411,11 @@ say "6. API docs — drift assessment"
 # The API sign-off is automatic (#1742): step 0 proved the bump kind with
 # cargo-semver-checks, and the drift below is logged. --open-docs opens the
 # rendered docs for a releaser who wants to read them too.
-if [ "$SKIP_GATES" = 0 ]; then
+if [[ "$SKIP_GATES" = 0 ]]; then
   # Warnings denied here too: step 5 builds the public docs only, and the
   # private items carried 12 dead links and stray HTML tags in 0.11.2.
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items
-  if [ "$OPEN_DOCS" = 1 ]; then
+  if [[ "$OPEN_DOCS" = 1 ]]; then
     RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --document-private-items --open
   fi
 else
@@ -1435,18 +1435,18 @@ scripts/gen_docs.sh
 # changed between releases (v0.11.2's has three columns and every blanket
 # impl) is never the drift.
 PREV_API=""
-if [ -n "$PREV_TAG" ] \
-   && [ -f "docs/api/jubarte-$PREV_TAG.json.gz" ] \
-   && [ "$PREV_TAG" != "$TAG" ]; then
+if [[ -n "$PREV_TAG" ]] \
+   && [[ -f "docs/api/jubarte-$PREV_TAG.json.gz" ]] \
+   && [[ "$PREV_TAG" != "$TAG" ]]; then
   PREV_API="docs/api/jubarte-$PREV_TAG.json.gz"
 fi
-if [ "$SKIP_GATES" = 0 ]; then
-  if [ -n "$PREV_API" ]; then
+if [[ "$SKIP_GATES" = 0 ]]; then
+  if [[ -n "$PREV_API" ]]; then
     step "API drift since $PREV_TAG — review before confirming the push:"
     python3 scripts/api_snapshot.py --drift "$PREV_TAG" "v$VER" | sed 's/^/        /'
-  elif [ "$PREV_TAG" = "$TAG" ]; then
+  elif [[ "$PREV_TAG" = "$TAG" ]]; then
     step "snapshot already exists for $TAG (resumed run)"
-  elif [ -n "$PREV_TAG" ]; then
+  elif [[ -n "$PREV_TAG" ]]; then
     # a previous release that skipped step 6 (0.13.0) left no baseline
     step "no snapshot of $PREV_TAG in docs/api — no drift is logged; backfill it for the next release with this checkout's script (git worktree add <dir> $PREV_TAG; cp scripts/api_snapshot.py <dir>/scripts/; (cd <dir> && python3 scripts/api_snapshot.py ${PREV_TAG#v}); cp <dir>/docs/api/jubarte-$PREV_TAG.* docs/api/)"
   else
@@ -1496,9 +1496,9 @@ rm -rf target/release-check
 uvx --no-build --from maturin==1.16.0 maturin sdist --manifest-path jubarte-python/Cargo.toml --out target/release-check >/dev/null
 # The pypi summary must survive into the sdist or we stop here.
 sdist=$(find target/release-check -maxdepth 1 -name '*.tar.gz' 2>/dev/null | head -1)
-[ -n "$sdist" ] || die "maturin produced no sdist"
+[[ -n "$sdist" ]] || die "maturin produced no sdist"
 member=$(tar -tzf "$sdist" | grep '/pyproject.toml$' | head -1)
-[ -n "$member" ] || die "sdist has no pyproject.toml"
+[[ -n "$member" ]] || die "sdist has no pyproject.toml"
 tar -xzOf "$sdist" "$member" | grep -F "# release-notes v$VER" >/dev/null \
   || die "pypi summary comment did not make it into the sdist"
 step "cargo / npm / maturin dry-runs OK — sdist carries the pypi comment"
@@ -1517,7 +1517,7 @@ for d in jubarte-wasm/npm jubarte-wasm/cli; do
 done
 step "crates.io, PyPI and npm READMEs are the ones cut for v$VER"
 
-if [ "$DRY_RUN" = 1 ]; then
+if [[ "$DRY_RUN" = 1 ]]; then
   say "DRY RUN complete"
   cat <<EOF
   The bump is applied but UNCOMMITTED (revert: git checkout -p).
@@ -1564,7 +1564,7 @@ else
   step "release commit $(git rev-parse --short HEAD)"
 
   if git log -2 --format=%s | grep -x "docs(wasm): record the npm API for v$VER" >/dev/null \
-     && [ -f jubarte-wasm/npm/ENGINE_COMMIT.txt ]; then
+     && [[ -f jubarte-wasm/npm/ENGINE_COMMIT.txt ]]; then
     step "npm packages for v$VER already built and their API committed (resume) — not rebuilt"
   else
     # A run that died after the build left what this branch writes: the
@@ -1614,7 +1614,7 @@ else
     # The built files are not tracked. The build re-resolves
     # jubarte-wasm/Cargo.lock; it ships in this commit with the typings and
     # the guide.
-    if [ -n "$(git status --porcelain -- jubarte-wasm/Cargo.lock docs/api docs/javascript.md)" ]; then
+    if [[ -n "$(git status --porcelain -- jubarte-wasm/Cargo.lock docs/api docs/javascript.md)" ]]; then
       git add jubarte-wasm/Cargo.lock docs/api docs/javascript.md
       git commit -m "docs(wasm): record the npm API for v$VER"
     fi
@@ -1629,8 +1629,8 @@ fi
 # go on (#1755).
 remote_tag=$(git ls-remote --tags origin "refs/tags/$TAG" | cut -f1) \
   || die "cannot read origin's tags (git ls-remote)"
-if [ -n "$remote_tag" ]; then
-  [ "$remote_tag" = "$(git rev-parse -q --verify "refs/tags/$TAG" || true)" ] \
+if [[ -n "$remote_tag" ]]; then
+  [[ "$remote_tag" = "$(git rev-parse -q --verify "refs/tags/$TAG" || true)" ]] \
     || die "origin's $TAG ($remote_tag) is not the local tag — git fetch origin tag $TAG --force, then rerun"
   if tag_shape_ok; then
     step "tag $TAG on origin carries subject 'jubarte $TAG' and the github summary"
@@ -1656,7 +1656,7 @@ fi
 # A resumed run keeps the npm build it finds, so its stamp is checked against
 # the tag itself: npm ships only artifacts the tagged engine produces (#1088).
 # A checkout with no build publishes none: release.yml builds from the tag.
-if [ "$LOCAL_PUBLISH" = 1 ] || [ -f jubarte-wasm/npm/ENGINE_COMMIT.txt ]; then
+if [[ "$LOCAL_PUBLISH" = 1 ]] || [[ -f jubarte-wasm/npm/ENGINE_COMMIT.txt ]]; then
   scripts/check_engine_commit.sh "$TAG^{commit}" || die "scripts/check_engine_commit.sh refused $TAG (its reason is above)"
 else
   step "no npm build in this checkout — release.yml builds the packages from $TAG"
@@ -1674,9 +1674,9 @@ cat <<EOF
   Summaries ride along on every channel — verify greps them afterwards.
   The bump kind was proven in step 0 (cargo-semver-checks, and for a patch the added public paths); the API drift is in the log above.
 EOF
-if [ "$YES" = 0 ]; then
+if [[ "$YES" = 0 ]]; then
   read -r -p "  type 'v$VER' to confirm: " a
-  [ "$a" = "v$VER" ] || die "aborted — nothing pushed; local commits/tag remain"
+  [[ "$a" = "v$VER" ]] || die "aborted — nothing pushed; local commits/tag remain"
 fi
 
 # shellcheck source=scripts/push_main.sh
@@ -1698,7 +1698,7 @@ say "9. crates.io"
 
 if crates_has; then
   step "all ten crates $VER already on crates.io — skipped"
-elif [ "$LOCAL_PUBLISH" = 1 ] || [ "$LOCAL_CRATES" = 1 ]; then
+elif [[ "$LOCAL_PUBLISH" = 1 ]] || [[ "$LOCAL_CRATES" = 1 ]]; then
   # Finder litter under an include glob is "uncommitted" to cargo and stops
   # the publish (gitignored, so the clean-tree preflight never sees it).
   find . -name .DS_Store -not -path './target/*' -not -path './.worktrees/*' -delete
@@ -1721,14 +1721,14 @@ say "10. npm"
 # =============================================================================
 check_now 10
 
-if [ "$LOCAL_PUBLISH" = 1 ]; then
+if [[ "$LOCAL_PUBLISH" = 1 ]]; then
   # An account with two-factor auth answers a non-interactive publish with
   # EOTP (v0.10.1 stopped here). NPM_OTP=<code> passes a one-time password;
   # an interactive terminal lets npm prompt for it.
   if npm_has; then
     step "jubarte-wasm $VER already on npm — skipped"
   else
-    if [ -n "${NPM_OTP:-}" ]; then
+    if [[ -n "${NPM_OTP:-}" ]]; then
       publish_ok() { (cd jubarte-wasm/npm && npm publish --otp "$NPM_OTP"); }
     else
       publish_ok() { (cd jubarte-wasm/npm && npm publish); }
@@ -1745,7 +1745,7 @@ if [ "$LOCAL_PUBLISH" = 1 ]; then
   if npm_cli_has; then
     step "jubarte-redlines $VER already on npm — skipped"
   else
-    if [ -n "${NPM_OTP:-}" ]; then
+    if [[ -n "${NPM_OTP:-}" ]]; then
       publish_cli() { (cd jubarte-wasm/cli && npm publish --otp "$NPM_OTP"); }
     else
       publish_cli() { (cd jubarte-wasm/cli && npm publish); }
@@ -1783,7 +1783,7 @@ release_from_artifacts() {
   # uploads of the same names). zipsign-tool and the rest stay out.
   gh run download "$run_id" -D dist/release-art -R jandira-tech/jubarte \
     -n signed-archives -n skill-checked -p 'wheel-*' -p 'sdist-*'
-  [ -d dist/release-art/signed-archives ] \
+  [[ -d dist/release-art/signed-archives ]] \
     || die "release.yml run $run_id has no signed-archives artifact (its sign job did not finish) — no GitHub release was created; approve or rerun the sign job on $TAG, then rerun this script"
   find dist/release-art -type f -exec mv {} dist/release/ \;
   rm -rf dist/release-art
@@ -1804,7 +1804,7 @@ release_from_artifacts() {
   done
   {
     printf '%s\n\n' "$GITHUB_SUMMARY"
-    if [ -n "$missing" ]; then
+    if [[ -n "$missing" ]]; then
       printf '> Not attached:%s (release.yml run %s failed to build them).\n\n' "$missing" "$run_id"
     fi
     # Only release.yml's release job attests, and it may have attested these
@@ -1815,7 +1815,7 @@ release_from_artifacts() {
       on && /^## \[/ { exit }
       on { print }
     ' CHANGELOG.md
-    [ -n "$PREV_TAG" ] && [ "$PREV_TAG" != "$TAG" ] && printf \
+    [[ -n "$PREV_TAG" ]] && [[ "$PREV_TAG" != "$TAG" ]] && printf \
       '\n**Full Changelog**: https://github.com/jandira-tech/jubarte/compare/%s...%s\n' \
       "$PREV_TAG" "$TAG"
   } > dist/release-notes.md
@@ -1833,39 +1833,39 @@ wait_for_release() {
   for _ in $(seq 1 90); do
     ghrel_wheels && break
     read -r RUN_ID RUN_STATE <<<"$(release_run)"
-    [ "${RUN_STATE:-}" = completed ] && break
+    [[ "${RUN_STATE:-}" = completed ]] && break
     sleep 30
   done
   if ! ghrel_has; then
     read -r RUN_ID RUN_STATE <<<"$(release_run)"
-    [ "${RUN_STATE:-}" = completed ] \
+    [[ "${RUN_STATE:-}" = completed ]] \
       || die "release.yml for $TAG has not finished — rerun this command later"
     release_from_artifacts "$RUN_ID"
   fi
 }
-if [ "$NO_WAIT" = 0 ]; then
+if [[ "$NO_WAIT" = 0 ]]; then
   wait_for_release
 fi
 
 if pypi_has; then
   step "jubarte-docx and jubarte-redlines $VER already on PyPI — skipped"
-elif [ "$LOCAL_PUBLISH" = 1 ]; then
+elif [[ "$LOCAL_PUBLISH" = 1 ]]; then
   rm -rf dist/pypi; mkdir -p dist/pypi
   got_wheels=0
-  if [ "$NO_WAIT" = 0 ]; then
+  if [[ "$NO_WAIT" = 0 ]]; then
     if download_ci_wheels; then
       got_wheels=1
     else
       echo "  ! CI wheels unavailable — falling back to a local wheel build" >&2
     fi
   fi
-  if [ "$got_wheels" = 0 ]; then
+  if [[ "$got_wheels" = 0 ]]; then
     # No partial wheel set reaches PyPI under a final version by accident:
     # the local build below is one platform's wheel. --no-wait is the
     # explicit consent to exactly that (it is also what skipped the
     # download above); the app's facts check would otherwise die on the
     # missing wheels only after the release is out.
-    [ "$NO_WAIT" = 1 ] \
+    [[ "$NO_WAIT" = 1 ]] \
       || die "the $TAG release carries no jubarte_docx wheels — PyPI would get only the local wheel + sdist under a final version; fix the release jobs, or rerun with --local-publish --no-wait to consent to the partial set"
     # The wheel's panic locations would name this home and checkout (#1480);
     # jubarte-python has no .cargo/config.toml recipe for RUSTFLAGS to replace.
@@ -1883,7 +1883,7 @@ elif [ "$LOCAL_PUBLISH" = 1 ]; then
     uv build jubarte-python/mcp --out-dir dist/pypi
     echo "  ! only the local-platform wheel + sdist will reach PyPI (--no-wait given)" >&2
   fi
-  if [ "$got_wheels" = 1 ]; then
+  if [[ "$got_wheels" = 1 ]]; then
     # One wheel per README platform row (seven). A release.yml run that lost
     # a wheel job must not ship a partial set under a final version.
     python3 scripts/check_release_artifacts.py dist/pypi --version "$VER" \
@@ -1952,7 +1952,7 @@ archive_runs() {
   f=$(host_archive) || return 1
   rm -rf "$dir" && mkdir -p "$dir"
   gh release download "$TAG" -p "$f" -p SHA256SUMS.txt -D "$dir" -R jandira-tech/jubarte >/dev/null 2>&1 || rc=1
-  [ "$rc" = 0 ] && (cd "$dir" \
+  [[ "$rc" = 0 ]] && (cd "$dir" \
     && awk -v f="$f" '$2 == f' SHA256SUMS.txt | grep . | shasum -a 256 -c - >/dev/null 2>&1 \
     && tar xzf "$f" \
     && answers_version "$("./${f%.tar.gz}/jubarte" --version 2>/dev/null)") || rc=1
@@ -1974,7 +1974,7 @@ pip_installs() {
           --refresh-package jubarte-docx --no-build-package jubarte-docx \
           --no-build-package jubarte-redlines --with "jubarte-redlines==$VER" \
     python -c 'import jubarte, jubarte_redlines as j; assert j.Document is jubarte.Document; print(j.capabilities()["engine_version"])' 2>/dev/null) || return 1
-  [ "$got" = "$VER" ]
+  [[ "$got" = "$VER" ]]
 }
 # The npm CLI answers in the engine's words, named by its argv[0]. It runs
 # in an empty project of its own: npx answers from a node_modules it finds
@@ -1985,7 +1985,7 @@ npx_runs() {
   got=$(cd "$dir" && npm init -y >/dev/null 2>&1 \
         && npx -y --prefer-online "jubarte-redlines@$VER" --version 2>/dev/null) || rc=1
   rm -rf dist/install-proof
-  [ "$rc" = 0 ] || return 1
+  [[ "$rc" = 0 ]] || return 1
   answers_version "$got"
 }
 # `npm i jubarte-wasm@$VER` into an empty project, then require() it.
@@ -2033,7 +2033,7 @@ if gh_attested; then
 else
   echo "  ! GitHub     jubarte-$VER-linux-x86_64.tar.gz has no build provenance that verifies — release.yml's release job did not attest it" >&2
 fi
-[ "$ok" = 1 ] || die "verification failed — check the lines marked ✗"
+[[ "$ok" = 1 ]] || die "verification failed — check the lines marked ✗"
 
 # The source marketplace is what `/plugin install NAME --marketplace
 # jandira-tech/jubarte` reads, and Claude Code refuses an archive whose

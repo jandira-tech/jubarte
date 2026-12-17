@@ -57,7 +57,7 @@ class PackageGuard(unittest.TestCase):
 
     @staticmethod
     def guard() -> str:
-        guards = [l for l in script_lines() if re.match(r'^if \[ ! -x "\$PY" \]', l)]
+        guards = [l for l in script_lines() if re.match(r'^if \[\[ ! -x "\$PY" \]\]', l)]
         if len(guards) != 1:
             raise AssertionError(f"expected one PY build guard, found {guards}")
         return guards[0]
@@ -114,7 +114,7 @@ class RunnerArgument(unittest.TestCase):
         lines = script_lines()
         start = next(
             i for i, l in enumerate(lines)
-            if l.startswith('if [ -x "$ROOT/jubarte-python/.venv/bin/jubarte" ]')
+            if l.startswith('if [[ -x "$ROOT/jubarte-python/.venv/bin/jubarte" ]]')
         )
         end = next(i for i, l in enumerate(lines) if "--marker cli-python" in l)
         return "\n".join(lines[start : end + 1])

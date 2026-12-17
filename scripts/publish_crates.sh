@@ -49,7 +49,7 @@ AGENT="jubarte-release (github.com/jandira-tech/jubarte)"
 
 die() { echo "publish_crates: $*" >&2; exit 1; }
 
-[ $# -ge 1 ] || die "usage: publish_crates.sh VERSION [--pending | --dry-run]"
+[[ $# -ge 1 ]] || die "usage: publish_crates.sh VERSION [--pending | --dry-run]"
 VER=$1; shift
 MODE=publish
 for arg in "$@"; do
@@ -81,7 +81,7 @@ ask() {
 live() { ask "$1/$VER"; }   # crates.io holds <crate>/$VER
 known() { ask "$1"; }       # crates.io holds any version of <crate>
 
-if [ "$MODE" = dry-run ]; then
+if [[ "$MODE" = dry-run ]]; then
   scratch=$(mktemp -d "${TMPDIR:-/tmp}/publish-crates.XXXXXX")
   # A whole verification build: gone when the run ends, pass or fail.
   trap 'rm -rf -- "$scratch"' EXIT
@@ -89,17 +89,17 @@ if [ "$MODE" = dry-run ]; then
   exit 0
 fi
 
-if [ "$MODE" = pending ]; then
+if [[ "$MODE" = pending ]]; then
   # Prints new=<n> (crates crates.io has never seen, which only a token
   # can publish) and, last, pending=<n> (crates missing $VER).
   pending=0; new=0
   for name in "${CRATES[@]}"; do
     # ask dies on an unclear answer; `if` would swallow that, so test $?.
     status=0; live "$name" || status=$?
-    [ "$status" = 0 ] && continue
+    [[ "$status" = 0 ]] && continue
     pending=$((pending + 1))
     status=0; known "$name" || status=$?
-    if [ "$status" = 0 ]; then
+    if [[ "$status" = 0 ]]; then
       echo "$name $VER is not on crates.io"
     else
       echo "$name has never been published to crates.io"
@@ -116,7 +116,7 @@ fi
 # workspace crates on crates.io, where a first release has none yet.
 "$CARGO" package --workspace --locked --no-verify >/dev/null
 crate="target/package/jubarte-$VER.crate"
-[ -f "$crate" ] || die "$crate was not written"
+[[ -f "$crate" ]] || die "$crate was not written"
 tar -xzOf "$crate" "jubarte-$VER/Cargo.toml" \
   | sed -n '/^\[package.metadata.release-notes\]/,/^\[/p' \
   | grep -F "\"$VER\" = " >/dev/null \
@@ -125,7 +125,7 @@ tar -xzOf "$crate" "jubarte-$VER/Cargo.toml" \
 published=0; skipped=0
 for name in "${CRATES[@]}"; do
   status=0; live "$name" || status=$?
-  if [ "$status" = 0 ]; then
+  if [[ "$status" = 0 ]]; then
     echo "$name $VER is already on crates.io: skipped"
     skipped=$((skipped + 1))
     continue
@@ -133,7 +133,7 @@ for name in "${CRATES[@]}"; do
   echo "publishing $name $VER"
   out=0; log=$("$CARGO" publish -p "$name" --locked 2>&1) || out=$?
   printf '%s\n' "$log"
-  if [ "$out" != 0 ]; then
+  if [[ "$out" != 0 ]]; then
     if grep -qE "already (exists|uploaded)" <<<"$log"; then
       echo "$name $VER is already on the crates.io index: skipped"
       skipped=$((skipped + 1))

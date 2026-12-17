@@ -44,7 +44,7 @@
 
 set -uo pipefail
 
-if [ $# -lt 3 ]; then
+if [[ $# -lt 3 ]]; then
   echo "usage: $0 <mapping.csv> <source-dir> <out-dir> [--probe] [--validate]" >&2
   exit 2
 fi
@@ -64,13 +64,13 @@ BIN="${JUBARTE_BIN:-$SCRIPT_DIR/../target/release/jubarte}"
 BASELINE="${VALIDITY_BASELINE:-$SCRIPT_DIR/../tools/validity_baseline.tsv}"
 VALIDATOR_DIR="$SCRIPT_DIR/../tools/validate-docx"
 
-[ -f "$CSV" ] || { echo "error: $CSV not found" >&2; exit 2; }
-[ -d "$SRC" ] || { echo "error: $SRC not found" >&2; exit 2; }
-[ -x "$BIN" ] || { echo "error: $BIN not built (cargo build --release)" >&2; exit 2; }
+[[ -f "$CSV" ]] || { echo "error: $CSV not found" >&2; exit 2; }
+[[ -d "$SRC" ]] || { echo "error: $SRC not found" >&2; exit 2; }
+[[ -x "$BIN" ]] || { echo "error: $BIN not built (cargo build --release)" >&2; exit 2; }
 BENCH="${NEUROTIC_DOCX_BENCH:-$SRC}"
-if [ "$PROBE" = "--probe" ]; then
+if [[ "$PROBE" = "--probe" ]]; then
   # checked before generation: a probe that cannot run fails at once
-  [ -f "$BENCH/scripts/word_pdf.py" ] && [ -x "$BENCH/scripts/word_watchdog.sh" ] || {
+  [[ -f "$BENCH/scripts/word_pdf.py" ]] && [[ -x "$BENCH/scripts/word_watchdog.sh" ]] || {
     echo "error: --probe opens Word only through the bench's scripts/word_pdf.py and scripts/word_watchdog.sh, and $BENCH has not both (NEUROTIC_DOCX_BENCH names the bench)" >&2
     exit 2
   }
@@ -97,20 +97,20 @@ MANIFEST="$OUT/.sweep_manifest"
 typeset -A WORD_OWN
 
 first=1
-while IFS= read -r line || [ -n "$line" ]; do
+while IFS= read -r line || [[ -n "$line" ]]; do
   line=${line%$'\r'}
-  if [ "$first" = 1 ]; then first=0; continue; fi
-  [ -z "$line" ] && continue
+  if [[ "$first" = 1 ]]; then first=0; continue; fi
+  [[ -z "$line" ]] && continue
   IFS=, read -r f1 f2 f3 f4 f5 f6 _rest <<< "$line"
-  if [ "$LAYOUT" = release ]; then
+  if [[ "$LAYOUT" = release ]]; then
     stem=$f1 src_base=$f2 src_next=$f4
-    [ -n "$f1" ] && [ -n "$f6" ] && WORD_OWN[$f1]=$f6
+    [[ -n "$f1" ]] && [[ -n "$f6" ]] && WORD_OWN[$f1]=$f6
   else
     stem=$f1 src_base=$f5 src_next=$f6
   fi
-  [ -z "$stem" ] && continue
+  [[ -z "$stem" ]] && continue
   a="$SRC/$src_base"; b="$SRC/$src_next"
-  if [ ! -f "$a" ] || [ ! -f "$b" ]; then
+  if [[ ! -f "$a" ]] || [[ ! -f "$b" ]]; then
     skipped=$((skipped+1))
     echo "SKIP $stem (missing source)" >> "$OUT/sweep.log"
     continue
@@ -126,11 +126,11 @@ while IFS= read -r line || [ -n "$line" ]; do
 done < "$CSV"
 
 echo "generation: ok=$gen_ok fail=$gen_fail skipped=$skipped"
-if [ "$gen_ok" -eq 0 ]; then
+if [[ "$gen_ok" -eq 0 ]]; then
   echo "error: no pair was generated ($gen_fail failed, $skipped skipped) — the sweep checked nothing" >&2
   exit 1
 fi
-if [ "$LAYOUT" = release ] && [ "$skipped" -gt 0 ]; then
+if [[ "$LAYOUT" = release ]] && [[ "$skipped" -gt 0 ]]; then
   echo "error: $skipped pair(s) of the release sample have a missing source under $SRC (sweep.log names them)" >&2
   gen_fail=$((gen_fail+skipped))
 fi
@@ -149,17 +149,17 @@ word_pdf() {
   return 0
 }
 # opened DIR STEM: Word wrote DIR/STEM_byword.pdf, as word_pdf.py names it
-opened() { [ -s "$1/$2_byword.pdf" ]; }
+opened() { [[ -s "$1/$2_byword.pdf" ]]; }
 
 probe_ok=0 probe_fail=0 probe_word_own=0
-if [ "$PROBE" = "--probe" ]; then
+if [[ "$PROBE" = "--probe" ]]; then
   : > "$OUT/probe.log"
   rm -rf "$OUT/.probe"
   mkdir -p "$OUT/.probe/batch"
   stems=()
   while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    [ -e "$f" ] || continue
+    [[ -n "$f" ]] || continue
+    [[ -e "$f" ]] || continue
     cp "$f" "$OUT/.probe/batch/"
     stems+=("$(basename "$f" .docx)")
   done < "$MANIFEST"
@@ -182,7 +182,7 @@ if [ "$PROBE" = "--probe" ]; then
     fi
     probe_fail=$((probe_fail+1))
     own="${WORD_OWN[$stem]-}"
-    if [ -n "$own" ] && [ -f "$SRC/$own" ]; then
+    if [[ -n "$own" ]] && [[ -f "$SRC/$own" ]]; then
       w="$OUT/.probe/word_own/w$n"
       mkdir -p "$w"
       cp "$SRC/$own" "$w/w$n.docx"
@@ -198,14 +198,14 @@ if [ "$PROBE" = "--probe" ]; then
     fi
   done
   summary="word-open probe: opened=$probe_ok failed=$probe_fail"
-  if [ "$LAYOUT" = release ] && [ "$probe_fail" -gt 0 ]; then
+  if [[ "$LAYOUT" = release ]] && [[ "$probe_fail" -gt 0 ]]; then
     summary="$summary (Word's own redline fails too: $probe_word_own)"
   fi
   echo "$summary" | tee -a "$OUT/probe.log"
 fi
 
 validate_fail=0
-if [ "$VALIDATE" = "--validate" ]; then
+if [[ "$VALIDATE" = "--validate" ]]; then
   : > "$OUT/validate.log"
   if ! command -v dotnet >/dev/null 2>&1; then
     echo "error: --validate requires dotnet SDK" >&2
@@ -220,12 +220,12 @@ if [ "$VALIDATE" = "--validate" ]; then
       : > "$OUT/validate_findings.tsv"
       : > "$OUT/.validated_stems"
       while IFS= read -r f; do
-        [ -n "$f" ] || continue
-        [ -e "$f" ] || continue
+        [[ -n "$f" ]] || continue
+        [[ -e "$f" ]] || continue
         vrc=0
-        if [ -n "$VBIN" ] && [ "${VBIN##*.}" = "dll" ]; then
+        if [[ -n "$VBIN" ]] && [[ "${VBIN##*.}" = "dll" ]]; then
           dotnet "$VBIN" "$f" >>"$OUT/validate_findings.tsv" 2>>"$OUT/validate.log" || vrc=$?
-        elif [ -x "$VBIN" ]; then
+        elif [[ -x "$VBIN" ]]; then
           "$VBIN" "$f" >>"$OUT/validate_findings.tsv" 2>>"$OUT/validate.log" || vrc=$?
         else
           (cd "$VALIDATOR_DIR" && dotnet run -c Release --no-build -- "$f") >>"$OUT/validate_findings.tsv" 2>>"$OUT/validate.log" || vrc=$?
@@ -233,7 +233,7 @@ if [ "$VALIDATE" = "--validate" ]; then
         # validate-docx exits 0 (clean) or 1 (findings, OPEN_FAILED included).
         # Anything else is a crashed validator: the stem was not validated, so
         # its baseline keys stay NOT_RUN instead of reading as FIXED (#1791).
-        if [ "$vrc" -le 1 ]; then
+        if [[ "$vrc" -le 1 ]]; then
           basename "$f" .docx >> "$OUT/.validated_stems"
         else
           echo "validator exited $vrc on $(basename "$f"): not validated" >>"$OUT/validate.log"
@@ -241,7 +241,7 @@ if [ "$VALIDATE" = "--validate" ]; then
       done < "$MANIFEST"
       # Ratchet: (stem, error_id) keys; NEW keys fail.
       # Missing baseline must fail (not silently create empty) — CR #3599948509.
-      if [ ! -f "$BASELINE" ]; then
+      if [[ ! -f "$BASELINE" ]]; then
         echo "error: validity baseline missing: $BASELINE" | tee -a "$OUT/validate.log" >&2
         validate_fail=1
       else
@@ -253,19 +253,19 @@ if [ "$VALIDATE" = "--validate" ]; then
         awk -F'\t' 'FILENAME==ARGV[1] {ran[$0]=1; next} $1 in ran' "$OUT/.validated_stems" "$OUT/.baseline_keys" > "$OUT/.ran_baseline_keys"
         NOT_RUN=$(comm -23 "$OUT/.baseline_keys" "$OUT/.ran_baseline_keys" || true)
         FIXED=$(comm -23 "$OUT/.ran_baseline_keys" "$OUT/.current_keys" || true)
-        if [ -n "$NOT_RUN" ]; then
+        if [[ -n "$NOT_RUN" ]]; then
           echo "VALIDATOR NOT RUN (ratchet fail; restore sources, do not re-bless):" | tee -a "$OUT/validate.log"
           echo "$NOT_RUN" | tee -a "$OUT/validate.log"
           validate_fail=1
         fi
-        if [ -n "$NEW" ]; then
+        if [[ -n "$NEW" ]]; then
           echo "VALIDATOR NEW findings (ratchet fail):" | tee -a "$OUT/validate.log"
           echo "$NEW" | tee -a "$OUT/validate.log"
           validate_fail=1
         else
           echo "validator: no NEW findings vs $BASELINE" | tee -a "$OUT/validate.log"
         fi
-        if [ -n "$FIXED" ]; then
+        if [[ -n "$FIXED" ]]; then
           echo "VALIDATOR FIXED (re-bless baseline?):" | tee -a "$OUT/validate.log"
           echo "$FIXED" | tee -a "$OUT/validate.log"
         fi
@@ -274,4 +274,4 @@ if [ "$VALIDATE" = "--validate" ]; then
   fi
 fi
 
-[ "$gen_fail" -eq 0 ] && [ "$probe_fail" -eq 0 ] && [ "$validate_fail" -eq 0 ]
+[[ "$gen_fail" -eq 0 ]] && [[ "$probe_fail" -eq 0 ]] && [[ "$validate_fail" -eq 0 ]]

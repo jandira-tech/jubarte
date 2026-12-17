@@ -21,9 +21,9 @@ ROOT=$PWD
 command -v cargo >/dev/null || export PATH="$HOME/.cargo/bin:$PATH"
 command -v uv >/dev/null || export PATH="$HOME/.local/bin:$PATH"
 CHECK=0
-if [ "${1:-}" = "--check" ]; then
+if [[ "${1:-}" = "--check" ]]; then
   CHECK=1
-elif [ $# -gt 0 ]; then
+elif [[ $# -gt 0 ]]; then
   echo "usage: $0 [--check]" >&2
   exit 2
 fi
@@ -39,7 +39,7 @@ GENERATED_DOCS=(docs/rust.md docs/python.md docs/javascript.md README.md
 # the last built binary so doc work does not block on unrelated WIP code.
 if cargo build --bin jubarte --quiet; then
   :
-elif [ "$CHECK" = 1 ] || [ ! -x target/debug/jubarte ]; then
+elif [[ "$CHECK" = 1 ]] || [[ ! -x target/debug/jubarte ]]; then
   echo "error: cargo build --bin jubarte failed" >&2
   exit 1
 else
@@ -61,7 +61,7 @@ PY=$ROOT/jubarte-python/.venv/bin/python
 # venv left by a failed `maturin develop` has Python but no jubarte
 # (#1810). find_spec does not execute the package, so an installed copy whose
 # import raises still skips the build and fails at the runner as before.
-if [ ! -x "$PY" ] || ! "$PY" -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("jubarte") is None)'; then
+if [[ ! -x "$PY" ]] || ! "$PY" -c 'import importlib.util, sys; sys.exit(importlib.util.find_spec("jubarte") is None)'; then
   command -v uv >/dev/null \
     || { echo "error: uv not found and $PY cannot find jubarte" >&2; exit 1; }
   uv run --directory jubarte-python --no-build --with maturin maturin develop --release
@@ -69,7 +69,7 @@ fi
 # --runner repeats once per argv word (gen_cli_docs.py appends them): a `-m`
 # in argv form needs the --runner=WORD spelling — argparse ends a space-
 # separated value at the dash (#1810). Each word reaches the runner verbatim.
-if [ -x "$ROOT/jubarte-python/.venv/bin/jubarte" ]; then
+if [[ -x "$ROOT/jubarte-python/.venv/bin/jubarte" ]]; then
   PY_RUNNER=("$ROOT/jubarte-python/.venv/bin/jubarte")
 else
   PY_RUNNER=("$PY" -m jubarte)
@@ -90,7 +90,7 @@ IFS=. read -r node_major node_minor _ <<<"${node_version#v}" || true
 case "${node_major:-}${node_minor:-}" in
   *[!0-9]* | "") ;; # unparsable version: let the run itself surface the failure
   *)
-    if [ "$((node_major * 100 + node_minor))" -lt 1803 ]; then
+    if [[ "$((node_major * 100 + node_minor))" -lt 1803 ]]; then
       echo "error: node ${node_version} is too old: jubarte-wasm/cli needs >= 18.3 (ESM) for docs/javascript.md" >&2
       exit 1
     fi
@@ -99,7 +99,7 @@ esac
 # The npm build is not tracked. A complete build that still matches the
 # engine is used as it is (scripts/check_engine_commit.sh); otherwise the
 # Node target is built, which is all the CLI help and the typings need.
-if [ ! -f jubarte-wasm/npm/node/jubarte_wasm.js ] || ! scripts/check_engine_commit.sh >/dev/null 2>&1; then
+if [[ ! -f jubarte-wasm/npm/node/jubarte_wasm.js ]] || ! scripts/check_engine_commit.sh >/dev/null 2>&1; then
   command -v wasm-pack >/dev/null \
     || { echo "error: wasm-pack not found; docs/javascript.md is cut from a build of jubarte-wasm (cargo install --locked wasm-pack)" >&2; exit 1; }
   jubarte-wasm/build-npm.sh --only node
@@ -120,7 +120,7 @@ python3 scripts/gen_wasm_api.py \
 python3 scripts/library_readmes.py
 
 # --- Drift gate ---------------------------------------------------------------
-if [ "$CHECK" = 1 ]; then
+if [[ "$CHECK" = 1 ]]; then
   if ! git diff --exit-code HEAD -- "${GENERATED_DOCS[@]}"; then
     echo "error: generated docs drifted from the code; run scripts/gen_docs.sh and commit the result" >&2
     exit 1

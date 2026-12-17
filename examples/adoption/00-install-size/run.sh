@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 out=sizes_jubarte_vs_replaced.tsv
-if [ "${JUBARTE_MEASURE_SIZES:-0}" != 1 ] || ! command -v docker >/dev/null; then
+if [[ "${JUBARTE_MEASURE_SIZES:-0}" != 1 ]] || ! command -v docker >/dev/null; then
   echo "skip measuring (set JUBARTE_MEASURE_SIZES=1 with Docker); committed results:"
   cat "$out" download_jubarte.tsv
   exit 0

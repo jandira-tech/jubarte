@@ -25,7 +25,7 @@ if command -v soffice >/dev/null && command -v pdftoppm >/dev/null; then
   overall=0
   for p in pp_before-*.png; do
     n=${p#pp_before-}; n=${n%.png}
-    [ -f "pp_after-$n.png" ] || continue
+    [[ -f "pp_after-$n.png" ]] || continue
     rc=0
     if command -v magick >/dev/null; then
       magick compare -metric AE "pp_before-$n.png" "pp_after-$n.png" null: \
@@ -35,14 +35,14 @@ if command -v soffice >/dev/null && command -v pdftoppm >/dev/null; then
         >> pixel_diff_soffice.txt || rc=$?
     fi
     echo "page $n: exit=$rc" >> pixel_diff_soffice.txt
-    if [ "$rc" -ne 0 ]; then overall=1; fi
+    if [[ "$rc" -ne 0 ]]; then overall=1; fi
   done
   echo "soffice-side overall exit=$overall (0 same, 1 a page differs)" >> pixel_diff_soffice.txt
   echo "soffice+pdftoppm+pixel_diff exit=$overall" > exit_codes.txt
   # Keep the changed page pair as evidence.
   for p in pp_before-*.png; do
     n=${p#pp_before-}; n=${n%.png}
-    [ -f "pp_after-$n.png" ] || continue
+    [[ -f "pp_after-$n.png" ]] || continue
     cp "pp_before-$n.png" "diff_page_${n}_soffice_before.png"
     cp "pp_after-$n.png" "diff_page_${n}_soffice_after.png"
   done

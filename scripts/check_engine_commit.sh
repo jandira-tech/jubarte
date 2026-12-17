@@ -30,20 +30,20 @@ WASM_LOCK=jubarte-wasm/Cargo.lock
 
 refuse() { echo "check_engine_commit: $*" >&2; exit 1; }
 
-[ $# -le 1 ] || { echo "usage: $0 [REV]" >&2; exit 2; }
+[[ $# -le 1 ]] || { echo "usage: $0 [REV]" >&2; exit 2; }
 rev=${1:-HEAD}
 git rev-parse -q --verify "$rev^{commit}" >/dev/null \
   || { echo "check_engine_commit: $rev is not a revision of this repository" >&2; exit 2; }
 
 stamp=""
-[ ! -f "$STAMP_FILE" ] || stamp=$(tr -d '[:space:]' < "$STAMP_FILE")
-[ -n "$stamp" ] || refuse "no $STAMP_FILE: there is no complete npm build here (run jubarte-wasm/build-npm.sh)"
+[[ ! -f "$STAMP_FILE" ]] || stamp=$(tr -d '[:space:]' < "$STAMP_FILE")
+[[ -n "$stamp" ]] || refuse "no $STAMP_FILE: there is no complete npm build here (run jubarte-wasm/build-npm.sh)"
 resolved=$(git rev-parse -q --verify "$stamp^{commit}" || true)
-[ -n "$resolved" ] \
+[[ -n "$resolved" ]] \
   || refuse "$STAMP_FILE names $stamp, which is not a commit in this repository"
 # A ref or a short hash resolves too, and HEAD names the checked commit
 # itself: the stamp vouches only as the full hash build-npm.sh writes.
-[ "$resolved" = "$stamp" ] \
+[[ "$resolved" = "$stamp" ]] \
   || refuse "$STAMP_FILE names $stamp, not the full commit hash build-npm.sh writes"
 git merge-base --is-ancestor "$stamp" "$rev" \
   || refuse "$STAMP_FILE names ${stamp:0:12}, which is not an ancestor of $rev: its artifacts cannot be rebuilt from $rev's history"
@@ -54,20 +54,20 @@ changed=$(git diff --name-only "$stamp" "$rev" -- "${ENGINE_PATHS[@]}")
 # may change in the first commit after the stamp and nowhere else between
 # the stamp and REV.
 first=$(git rev-list --reverse --ancestry-path "$stamp..$rev" | sed -n 1p)
-if [ -n "$first" ]; then
+if [[ -n "$first" ]]; then
   lock=$(git diff --name-only "$first" "$rev" -- "$WASM_LOCK")
 else
   lock=""
 fi
 changed=$(printf '%s\n%s\n' "$changed" "$lock" | sed '/^$/d' | sort -u)
-if [ -n "$changed" ]; then
+if [[ -n "$changed" ]]; then
   {
     echo "check_engine_commit: the engine changed after the npm build (${stamp:0:12}); rebuild with jubarte-wasm/build-npm.sh:"
     # sed reads the whole list: `head` would close the pipe early and, under
     # pipefail, a list past the pipe buffer would die of SIGPIPE here.
     sed -n '1,20s/^/  /p' <<<"$changed"
     n=$(printf '%s\n' "$changed" | wc -l | tr -d ' ')
-    [ "$n" -le 20 ] || echo "  … and $((n - 20)) more"
+    [[ "$n" -le 20 ]] || echo "  … and $((n - 20)) more"
   } >&2
   exit 1
 fi

@@ -40,7 +40,7 @@ EOF
 "$JUBARTE" read check.docx > text_check_jubarte.txt
 "$JUBARTE" read review/clean.docx > text_clean_jubarte.txt
 "$JUBARTE" diff check.docx review/clean.docx > tracked_check_jubarte.diff || true
-if [ -s tracked_check_jubarte.diff ]; then
+if [[ -s tracked_check_jubarte.diff ]]; then
   echo "FAIL: accepted redline differs from clean copy" >&2
   exit 1
 fi

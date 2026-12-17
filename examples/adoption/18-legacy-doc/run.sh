@@ -6,7 +6,7 @@ cd "$(dirname "$0")"
 JUBARTE="${JUBARTE:-jubarte}"
 # input.doc is LibreOffice's "MS Word 97" export of input.md, committed so the
 # jubarte side runs without LibreOffice. REBUILD=1 makes it again.
-if [ "${REBUILD:-0}" = 1 ]; then
+if [[ "${REBUILD:-0}" = 1 ]]; then
   "$JUBARTE" convert input.md -o source.docx --force
   soffice -env:UserInstallation=file:///tmp/lo_adopt_18 --headless \
     --convert-to 'doc:MS Word 97' --outdir . source.docx >/dev/null

@@ -26,7 +26,7 @@ set +e
 rc=$?
 set -e
 echo "exit code: $rc (a refused plan writes nothing and exits 3)" >> refusal.txt
-if [ -d refused ]; then echo "ERROR: refused plan wrote output" >&2; exit 1; fi
+if [[ -d refused ]]; then echo "ERROR: refused plan wrote output" >&2; exit 1; fi
 
 # --- Substituted tool: python-docx on the same received redline --------------
 if command -v python3 >/dev/null && python3 -c 'import docx' >/dev/null 2>&1; then

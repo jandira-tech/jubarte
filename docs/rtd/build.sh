@@ -32,10 +32,10 @@ die() {
   exit 1
 }
 
-[ $# -ge 1 ] && [ $# -le 2 ] || die "usage: docs/rtd/build.sh PROJECT [OUT_DIR]"
+[[ $# -ge 1 ]] && [[ $# -le 2 ]] || die "usage: docs/rtd/build.sh PROJECT [OUT_DIR]"
 project=$1
 book=docs/rtd/$project
-[ -f "$book/book.toml" ] || die "no book at $book (no book.toml)"
+[[ -f "$book/book.toml" ]] || die "no book at $book (no book.toml)"
 out=${2:-$ROOT/.scratch/rtd/books/$project}
 
 # --- mdBook --------------------------------------------------------------------
@@ -66,7 +66,7 @@ sha256_of() {
 tool_dir=$ROOT/.scratch/rtd/mdbook-$MDBOOK_VERSION-$target
 archive=$tool_dir/mdbook-v$MDBOOK_VERSION-$target.tar.gz
 mdbook=$tool_dir/mdbook
-if [ ! -f "$archive" ]; then
+if [[ ! -f "$archive" ]]; then
   mkdir -p "$tool_dir"
   url=https://github.com/rust-lang/mdBook/releases/download/v$MDBOOK_VERSION/mdbook-v$MDBOOK_VERSION-$target.tar.gz
   echo "docs/rtd/build.sh: downloading $url" >&2
@@ -74,7 +74,7 @@ if [ ! -f "$archive" ]; then
   mv "$archive.part" "$archive"
 fi
 actual=$(sha256_of "$archive")
-if [ "$actual" != "$sha256" ]; then
+if [[ "$actual" != "$sha256" ]]; then
   rm -f "$archive" "$mdbook"
   die "mdBook archive sha256 $actual is not the pinned $sha256"
 fi

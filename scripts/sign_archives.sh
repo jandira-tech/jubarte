@@ -21,7 +21,7 @@
 set -euo pipefail
 shopt -s nullglob
 
-if [ "$#" -ne 2 ]; then
+if [[ "$#" -ne 2 ]]; then
   echo "usage: ZIPSIGN_PRIVATE_KEY=... $0 DIST KEYS" >&2
   exit 2
 fi
@@ -29,8 +29,8 @@ dist="$1"
 keys_dir="$2"
 
 pubs=("$keys_dir"/*.pub)
-if [ -z "${ZIPSIGN_PRIVATE_KEY:-}" ]; then
-  if [ "${#pubs[@]}" -gt 0 ]; then
+if [[ -z "${ZIPSIGN_PRIVATE_KEY:-}" ]]; then
+  if [[ "${#pubs[@]}" -gt 0 ]]; then
     echo "::error::$keys_dir/ holds a release public key but the ZIPSIGN_PRIVATE_KEY secret is not set; signed-era binaries would refuse this release"
     exit 1
   fi
@@ -51,23 +51,23 @@ cleanup() {
 }
 trap cleanup EXIT
 n=0
-while IFS= read -r line || [ -n "$line" ]; do
+while IFS= read -r line || [[ -n "$line" ]]; do
   line="${line//[$'\t\r ']/}"
-  [ -n "$line" ] || continue
+  [[ -n "$line" ]] || continue
   n=$((n + 1))
   printf '%s' "$line" | base64 -d > "$keydir/key$n"
-  if [ "$(wc -c < "$keydir/key$n" | tr -d ' ')" -ne 64 ]; then
+  if [[ "$(wc -c < "$keydir/key$n" | tr -d ' ')" -ne 64 ]]; then
     echo "::error::line $n of ZIPSIGN_PRIVATE_KEY is not one base64 zipsign private key (64 bytes)"
     exit 1
   fi
 done <<< "$ZIPSIGN_PRIVATE_KEY"
-if [ "$n" -eq 0 ]; then
+if [[ "$n" -eq 0 ]]; then
   echo "::error::ZIPSIGN_PRIVATE_KEY holds no key (only whitespace)"
   exit 1
 fi
 keys=("$keydir"/key*)
 archives=("$dist"/jubarte-*.tar.gz "$dist"/jubarte-*.zip)
-if [ "${#archives[@]}" -eq 0 ]; then
+if [[ "${#archives[@]}" -eq 0 ]]; then
   echo "::error::no release archives in $dist/ to sign"
   exit 1
 fi

@@ -30,15 +30,15 @@ cd "$(dirname "$0")"
 ALL_TARGETS=(node web node-slim web-slim node-redlines web-redlines node-pdf web-pdf)
 ONLY=()
 WASM_OPT=()
-while [ $# -gt 0 ]; do
+while [[ $# -gt 0 ]]; do
   case "$1" in
     --only)
-      [ $# -ge 2 ] || { echo "usage: $0 [--only TARGET]... [--no-opt]" >&2; exit 2; }
+      [[ $# -ge 2 ]] || { echo "usage: $0 [--only TARGET]... [--no-opt]" >&2; exit 2; }
       known=0
       for t in "${ALL_TARGETS[@]}"; do
-        [ "$t" != "$2" ] || known=1
+        [[ "$t" != "$2" ]] || known=1
       done
-      [ "$known" = 1 ] || { echo "ERROR: unknown target '$2' (one of: ${ALL_TARGETS[*]})" >&2; exit 2; }
+      [[ "$known" = 1 ]] || { echo "ERROR: unknown target '$2' (one of: ${ALL_TARGETS[*]})" >&2; exit 2; }
       ONLY+=("$2")
       shift 2
       ;;
@@ -46,7 +46,7 @@ while [ $# -gt 0 ]; do
     *) echo "usage: $0 [--only TARGET]... [--no-opt]" >&2; exit 2 ;;
   esac
 done
-if [ ${#ONLY[@]} -gt 0 ]; then
+if [[ ${#ONLY[@]} -gt 0 ]]; then
   TARGETS=("${ONLY[@]}")
   PARTIAL=1
 else
@@ -57,10 +57,10 @@ fi
 # `git diff --quiet HEAD` does not see untracked files, so an untracked source
 # file or `include_bytes!` asset could change the package while ENGINE_COMMIT.txt
 # records a commit the artifacts cannot be rebuilt from.
-if [ "$PARTIAL" = 1 ]; then
+if [[ "$PARTIAL" = 1 ]]; then
   : # no stamp is written, so a dirty tree makes no false claim
-elif [ -n "$(git status --porcelain --untracked-files=all -- . ..)" ]; then
-  if [ "${ALLOW_DIRTY:-0}" = "1" ]; then
+elif [[ -n "$(git status --porcelain --untracked-files=all -- . ..)" ]]; then
+  if [[ "${ALLOW_DIRTY:-0}" = "1" ]]; then
     echo "WARNING: working tree is dirty — the ENGINE_COMMIT.txt stamp will lie (ALLOW_DIRTY=1)." >&2
   else
     echo "ERROR: working tree is dirty — the ENGINE_COMMIT.txt stamp would lie and the" >&2
@@ -72,7 +72,7 @@ fi
 
 # Bare invocations only: RUSTFLAGS must come from .cargo/config.toml (see README).
 # A RUSTFLAGS in the environment would replace that recipe, and the remap below.
-if [ -n "${RUSTFLAGS:-}${CARGO_ENCODED_RUSTFLAGS:-}" ]; then
+if [[ -n "${RUSTFLAGS:-}${CARGO_ENCODED_RUSTFLAGS:-}" ]]; then
   echo "ERROR: RUSTFLAGS or CARGO_ENCODED_RUSTFLAGS is set; it would replace the" >&2
   echo "       .cargo/config.toml recipe. Unset it and rerun." >&2
   exit 1
@@ -134,7 +134,7 @@ cp ../NOTICE npm/NOTICE
 # it with the engine's notices and the licence texts of the fonts the full
 # and pdf builds embed.
 python3 ../scripts/check_npm_paths.py npm
-if [ "$PARTIAL" = 1 ]; then
+if [[ "$PARTIAL" = 1 ]]; then
   rm -f npm/ENGINE_COMMIT.txt
   echo "built ${TARGETS[*]} into npm/ (incomplete package: no engine stamp)"
   exit 0

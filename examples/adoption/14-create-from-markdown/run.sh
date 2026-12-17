@@ -59,7 +59,7 @@ if command -v soffice >/dev/null && command -v pdftoppm >/dev/null; then
   pdftoppm -v 2>&1 | head -1 > tool_versions_poppler.txt
   command -v pdfinfo >/dev/null || echo "skip: pdfinfo not installed"
   for producer in pandoc docxjs jubarte; do
-    [ -f "create_${producer}.docx" ] || continue
+    [[ -f "create_${producer}.docx" ]] || continue
     rm -f "create_${producer}.pdf"
     soffice -env:UserInstallation=file:///tmp/lo_adopt_14 \
       --headless --convert-to pdf --outdir . "create_${producer}.docx" >/dev/null
@@ -77,7 +77,7 @@ fi
 
 # ---------- render page 1 of each .docx: jubarte ------------------------------
 for producer in pandoc docxjs jubarte; do
-  [ -f "create_${producer}.docx" ] || continue
+  [[ -f "create_${producer}.docx" ]] || continue
   rm -f "create_${producer}-page-01.png"
   "$JUBARTE" convert "create_${producer}.docx" -o "create_${producer}.png" --dpi 72 --pages 1 --force
   mv "create_${producer}-page-01.png" "render_page_1_${producer}_jubarte.png"

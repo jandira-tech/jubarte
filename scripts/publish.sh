@@ -103,9 +103,9 @@ NOTE_KEYS="changelog crates npm pypi github docs"
 # The app's StoreKit library and altool need Xcode, not the Command Line
 # Tools: where xcode-select names the latter and Xcode is installed, use
 # Xcode for this run (DEVELOPER_DIR needs no sudo, unlike xcode-select -s).
-if [ -z "${DEVELOPER_DIR:-}" ] && [ "$(uname -s)" = Darwin ] \
+if [[ -z "${DEVELOPER_DIR:-}" ]] && [[ "$(uname -s)" = Darwin ]] \
    && xcode-select -p 2>/dev/null | grep -q CommandLineTools \
-   && [ -d /Applications/Xcode.app/Contents/Developer ] \
+   && [[ -d /Applications/Xcode.app/Contents/Developer ]] \
    && DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer xcrun --find altool >/dev/null 2>&1; then
   # Only a usable Xcode: one whose license is not accepted fails every xcrun
   # shim, git included. --check then reports the license instead.
@@ -159,7 +159,7 @@ note() {
 init_notes() {
   local ver=$1 file
   file=$(notes_file "$ver")
-  [ ! -e "$file" ] || die "$file exists; edit it instead"
+  [[ ! -e "$file" ]] || die "$file exists; edit it instead"
   mkdir -p "$(dirname "$file")"
   cat > "$file" <<EOF
 # Release notes for v$ver — every section is required; one paragraph each.
@@ -195,13 +195,13 @@ release_tools() {
 check_tools() {
   local t missing="" want listed
   listed=$(release_tools || true)
-  [ -n "$listed" ] || fail tools "cannot read release.sh's tool list (its one-line 'for t in …; do' preflight loop)"
+  [[ -n "$listed" ]] || fail tools "cannot read release.sh's tool list (its one-line 'for t in …; do' preflight loop)"
   want="git pnpm curl jq python3 $listed"
   for t in $want; do
     command -v "$t" >/dev/null 2>&1 || missing="$missing $t"
   done
-  if [ -n "$missing" ]; then fail tools "missing:$missing"
-  elif [ -n "$listed" ]; then ok tools "$want"; fi
+  if [[ -n "$missing" ]]; then fail tools "missing:$missing"
+  elif [[ -n "$listed" ]]; then ok tools "$want"; fi
   if gh auth status >/dev/null 2>&1; then
     local perm
     perm=$(gh repo view "$UPSTREAM" --json viewerPermission -q .viewerPermission 2>/dev/null || true)
@@ -219,19 +219,19 @@ check_source() {
   local branch dirty
   branch=$(git rev-parse --abbrev-ref HEAD)
   dirty=$(git status --porcelain --untracked-files=no)
-  [ "$branch" = main ] && ok source "on main" || fail source "on $branch, not main → git switch main"
-  [ -z "$dirty" ] && ok source "no uncommitted changes" || fail source "uncommitted changes → commit or set them aside"
+  [[ "$branch" = main ]] && ok source "on main" || fail source "on $branch, not main → git switch main"
+  [[ -z "$dirty" ]] && ok source "no uncommitted changes" || fail source "uncommitted changes → commit or set them aside"
   # ls-remote, not fetch: --check writes nothing, FETCH_HEAD included.
   local origin_main
   if origin_main=$(git ls-remote --exit-code origin refs/heads/main 2>/dev/null | cut -f1) \
-     && [ "$(git rev-parse HEAD)" = "$origin_main" ]; then
+     && [[ "$(git rev-parse HEAD)" = "$origin_main" ]]; then
     ok source "main matches origin/main"
   else
     fail source "main differs from origin/main → git pull --ff-only / git push"
   fi
   local up
-  if up=$(git ls-remote "$UPSTREAM_URL" refs/heads/main 2>/dev/null | cut -f1) && [ -n "$up" ]; then
-    if [ "$up" = "$(git rev-parse HEAD)" ]; then
+  if up=$(git ls-remote "$UPSTREAM_URL" refs/heads/main 2>/dev/null | cut -f1) && [[ -n "$up" ]]; then
+    if [[ "$up" = "$(git rev-parse HEAD)" ]]; then
       ok upstream "$UPSTREAM main is this main"
     elif git merge-base --is-ancestor "$up" HEAD 2>/dev/null; then
       ok upstream "$UPSTREAM main is behind by $(git rev-list --count "$up"..HEAD) commits; the release fast-forwards it"
@@ -243,7 +243,7 @@ check_source() {
   else
     fail upstream "cannot read $UPSTREAM's main (git ls-remote)"
   fi
-  [ -n "$ver" ] || return 0
+  [[ -n "$ver" ]] || return 0
   if git ls-remote --tags "$UPSTREAM_URL" "refs/tags/v$ver" 2>/dev/null | grep . >/dev/null; then
     warn version "v$ver is already tagged on $UPSTREAM; the release resumes it"
   else
@@ -263,9 +263,9 @@ check_source() {
   fi
   local file key missing=""
   file=$(notes_file "$ver")
-  if [ -f "$file" ]; then
-    for key in $NOTE_KEYS; do [ -n "$(note "$file" "$key")" ] || missing="$missing $key"; done
-    if [ -z "$missing" ]; then ok notes "$file"; else fail notes "$file leaves empty:$missing"; fi
+  if [[ -f "$file" ]]; then
+    for key in $NOTE_KEYS; do [[ -n "$(note "$file" "$key")" ]] || missing="$missing $key"; done
+    if [[ -z "$missing" ]]; then ok notes "$file"; else fail notes "$file leaves empty:$missing"; fi
   else
     fail notes "no notes file → scripts/publish.sh --init-notes $ver"
   fi
@@ -273,8 +273,8 @@ check_source() {
 
 # A crates.io token where cargo (and release.sh's preflight) reads one.
 cargo_credentials() {
-  [ -n "${CARGO_REGISTRY_TOKEN:-}" ] || [ -s "${CARGO_HOME:-$HOME/.cargo}/credentials.toml" ] \
-    || [ -s "${CARGO_HOME:-$HOME/.cargo}/credentials" ]
+  [[ -n "${CARGO_REGISTRY_TOKEN:-}" ]] || [[ -s "${CARGO_HOME:-$HOME/.cargo}/credentials.toml" ]] \
+    || [[ -s "${CARGO_HOME:-$HOME/.cargo}/credentials" ]]
 }
 
 # Crates that crates.io has never seen. Trusted publishing cannot create a
@@ -291,7 +291,7 @@ check_crates() {
       *) fail crates.io "cannot ask crates.io about $c (HTTP $code)"; return ;;
     esac
   done
-  if [ -z "$NEW_CRATES" ]; then
+  if [[ -z "$NEW_CRATES" ]]; then
     ok crates.io "every crate exists; release.yml publishes through OIDC"
   elif cargo_credentials; then
     warn crates.io "new on crates.io:$NEW_CRATES — the first publish goes from here (--local-publish-crates, token found); add its trusted publisher afterwards"
@@ -304,9 +304,9 @@ check_npm() {
   local p code bad=""
   for p in $(npm_packages); do
     code=$(http_status "$NPM_REGISTRY/$p")
-    [ "$code" = 200 ] || bad="$bad $p($code)"
+    [[ "$code" = 200 ]] || bad="$bad $p($code)"
   done
-  if [ -z "$bad" ]; then ok npm "$(npm_packages | tr '\n' ' ')exist; release.yml publishes through OIDC"
+  if [[ -z "$bad" ]]; then ok npm "$(npm_packages | tr '\n' ' ')exist; release.yml publishes through OIDC"
   else fail npm "not on npm:$bad → the first publish needs npm login, then a trusted publisher"; fi
 }
 
@@ -323,8 +323,8 @@ check_pypi() {
       *) bad="$bad $p($code)" ;;
     esac
   done
-  if [ -n "$bad" ]; then fail pypi "cannot ask PyPI about:$bad"
-  elif [ -n "$new" ]; then warn pypi "new on PyPI:$new — release.yml creates it only through a pending trusted publisher; confirm one at https://pypi.org/manage/account/publishing/"
+  if [[ -n "$bad" ]]; then fail pypi "cannot ask PyPI about:$bad"
+  elif [[ -n "$new" ]]; then warn pypi "new on PyPI:$new — release.yml creates it only through a pending trusted publisher; confirm one at https://pypi.org/manage/account/publishing/"
   else ok pypi "jubarte-docx jubarte-redlines exist; release.yml publishes through OIDC"; fi
 }
 
@@ -347,7 +347,7 @@ check_github_settings() {
     fail tags "$UPSTREAM has no active tag ruleset over refs/tags/v* → scripts/publish.sh --setup-github"
   fi
   for v in release signing; do
-    [ "$v" = release ] || printf '%s\n' "$envs" | grep -x "$v" >/dev/null || continue
+    [[ "$v" = release ]] || printf '%s\n' "$envs" | grep -x "$v" >/dev/null || continue
     if gh api "repos/$UPSTREAM/environments/$v/deployment-branch-policies" --jq '.branch_policies[] | select(.type == "tag") | .name' 2>/dev/null | grep -xF 'v*' >/dev/null; then
       ok github "environment '$v' deploys v* tags only"
     else
@@ -356,7 +356,7 @@ check_github_settings() {
   done
   vars=$(gh variable list -R "$UPSTREAM" 2>/dev/null | cut -f1 || true)
   for v in $MCP_VARS; do printf '%s\n' "$vars" | grep -x "$v" >/dev/null || missing="$missing $v"; done
-  if [ -z "$missing" ]; then
+  if [[ -z "$missing" ]]; then
     ok mcp "MCP Registry variables set; release.yml publishes the server records"
   else
     fail mcp "unset on $UPSTREAM:$missing → scripts/publish.sh --setup-mcp (release.yml would skip the MCP Registry)"
@@ -368,7 +368,7 @@ check_github_settings() {
 check_signing() {
   local pubs
   pubs=$(find "$SIGNING_KEYS" -maxdepth 1 -name '*.pub' 2>/dev/null | head -1 || true)
-  if [ -z "$pubs" ]; then
+  if [[ -z "$pubs" ]]; then
     fail signing "self-update trusts no release key (an archive and its SHA256SUMS.txt can be replaced together) → scripts/publish.sh --setup-signing VERSION"
   elif grep -q 'const RELEASE_KEYS: &\[ReleaseKey\] = &\[\];' "$UPDATE_RS"; then
     fail signing "keys/ holds a public key but RELEASE_KEYS in crates/jubarte-cli/src/update.rs is empty → scripts/publish.sh --setup-signing VERSION"
@@ -379,11 +379,11 @@ check_signing() {
 
 check_app() {
   local skip=$1
-  if [ "$skip" = 1 ]; then warn app-store "skipped (--skip-app-store)"; return; fi
-  if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
+  if [[ "$skip" = 1 ]]; then warn app-store "skipped (--skip-app-store)"; return; fi
+  if [[ "$(uname -s)" != Darwin ]] || [[ "$(uname -m)" != arm64 ]]; then
     fail app-store "the Mac app builds on Apple silicon macOS only"; return
   fi
-  if command -v bench >/dev/null 2>&1 && [ -f "${BENCH_ROOT:-$HOME/T/bench}/repos.toml" ]; then
+  if command -v bench >/dev/null 2>&1 && [[ -f "${BENCH_ROOT:-$HOME/T/bench}/repos.toml" ]]; then
     ok app "bench (bench-ops): bench fetch pins the site's benchmark release"
   elif command -v bench >/dev/null 2>&1; then
     fail app "bench has no repos.toml → clone https://github.com/arthrod/bench-ops into its default root, $HOME/T/bench, or set BENCH_ROOT to a clone"
@@ -392,7 +392,7 @@ check_app() {
   fi
   if gh repo view "$APP_REPO" --json name >/dev/null 2>&1; then ok app-store "app repository $APP_REPO reachable"
   else fail app-store "cannot read $APP_REPO → gh auth with access to it"; fi
-  if [ -n "${2:-}" ]; then
+  if [[ -n "${2:-}" ]]; then
     local log
     log=$(gh api "repos/$APP_REPO/contents/CHANGELOG.md" -H "Accept: application/vnd.github.raw" 2>/dev/null || true)
     if printf '%s\n' "$log" | grep -q "^## \[$2\]" && printf '%s\n' "$log" | grep -qF "jubarte-redlines $2"; then
@@ -412,9 +412,9 @@ check_app() {
   # Xcode is usable), else through the installed Xcode, to tell a missing
   # Xcode from one whose license is not accepted.
   local altool dev=${DEVELOPER_DIR:-}
-  [ -n "$dev" ] || [ ! -d /Applications/Xcode.app/Contents/Developer ] \
+  [[ -n "$dev" ]] || [[ ! -d /Applications/Xcode.app/Contents/Developer ]] \
     || dev=/Applications/Xcode.app/Contents/Developer
-  if altool=$(DEVELOPER_DIR=$dev xcrun --find altool 2>&1) && [ -n "$dev" ]; then
+  if altool=$(DEVELOPER_DIR=$dev xcrun --find altool 2>&1) && [[ -n "$dev" ]]; then
     ok app-store "xcrun altool, Xcode at $dev (it builds the app's StoreKit library too)"
   elif printf '%s' "$altool" | grep -q "license"; then
     fail app-store "Xcode's license is not accepted → sudo xcodebuild -license (the app gate and the upload need Xcode)"
@@ -423,7 +423,7 @@ check_app() {
   fi
   local app
   app=$(app_checkout)
-  if [ -f "$app/src-tauri/embedded.provisionprofile" ] && [ -f "$app/src-tauri/finder.provisionprofile" ]; then
+  if [[ -f "$app/src-tauri/embedded.provisionprofile" ]] && [[ -f "$app/src-tauri/finder.provisionprofile" ]]; then
     ok app-store "provisioning profiles in $app/src-tauri"
   else
     fail app-store "no provisioning profiles in $app/src-tauri (embedded + finder) → download them from developer.apple.com"
@@ -433,18 +433,18 @@ check_app() {
 # The App Store Connect key record the upload reads: a readable key_path,
 # and key_id and issuer_id as non-empty strings.
 check_asc_config() {
-  if [ ! -s "$ASC_CONFIG" ]; then
+  if [[ ! -s "$ASC_CONFIG" ]]; then
     fail app-store "no $ASC_CONFIG ({\"key_path\",\"issuer_id\",\"key_id\"}) → MAC_APP_STORE_RELEASE.md, One-time setup"
     return
   fi
   local key f missing=""
   key=$(jq -r '.key_path // empty' "$ASC_CONFIG" 2>/dev/null || true)
   key=${key/#\~/$HOME}
-  [ -n "$key" ] && [ -s "$key" ] || missing="$missing key_path(readable)"
+  [[ -n "$key" ]] && [[ -s "$key" ]] || missing="$missing key_path(readable)"
   for f in key_id issuer_id; do
     jq -e --arg f "$f" '.[$f] | type == "string" and . != ""' "$ASC_CONFIG" >/dev/null 2>&1 || missing="$missing $f"
   done
-  if [ -z "$missing" ]; then ok app-store "App Store Connect API key ($ASC_CONFIG)"
+  if [[ -z "$missing" ]]; then ok app-store "App Store Connect API key ($ASC_CONFIG)"
   else fail app-store "$ASC_CONFIG lacks:$missing"; fi
 }
 
@@ -464,7 +464,7 @@ readiness() {
   check_signing
   check_app "$skip_app" "$ver"
   printf '\n  %d FAIL, %d warn\n' "$FAILS" "$WARNS"
-  [ "$FAILS" = 0 ]
+  [[ "$FAILS" = 0 ]]
 }
 
 # ---- the changelog -------------------------------------------------------------
@@ -496,7 +496,7 @@ promote_changelog() {
 # rows that the release ships. Prints the files it changed.
 release_adoption_rows() {
   local f
-  [ -d docs/adoption ] || return 0
+  [[ -d docs/adoption ]] || return 0
   for f in $(grep -rlE '^\|.*\|[[:space:]]*(`main`|\*\*main\*\*|main)[[:space:]]*\|[[:space:]]*$' --include='*.md' docs/adoption || true); do
     perl -pi -e 's/^(\|.*\|[ \t]*)(`|\*\*)?main(`|\*\*)?([ \t]*\|[ \t]*)$/$1$2released$3$4/' "$f"
     printf '%s\n' "$f"
@@ -585,23 +585,23 @@ setup_signing() {
   case "$key" in "$ROOT"/*) die "the private key must live outside the repository, not at $key" ;; esac
   command -v zipsign >/dev/null || die "no zipsign → cargo install zipsign --locked --version 0.2.1"
   pub="$SIGNING_KEYS/release-signing.pub"
-  if [ -s "$pub" ]; then
+  if [[ -s "$pub" ]]; then
     step "keys/release-signing.pub already exists; its private key is $key"
   else
-    [ -e "$key" ] && die "$key exists but keys/release-signing.pub does not; restore the public key or move the old key aside"
+    [[ -e "$key" ]] && die "$key exists but keys/release-signing.pub does not; restore the public key or move the old key aside"
     mkdir -p "$(dirname "$key")" "$SIGNING_KEYS"
     chmod 700 "$(dirname "$key")"
     (umask 077; zipsign gen-key "$key" "$pub") >/dev/null
     chmod 600 "$key"
     step "generated the release key: private $key, public keys/release-signing.pub"
   fi
-  [ "$(wc -c < "$pub" | tr -d ' ')" = 32 ] || die "$pub is not a 32-byte ed25519 public key"
+  [[ "$(wc -c < "$pub" | tr -d ' ')" = 32 ]] || die "$pub is not a 32-byte ed25519 public key"
   setup_github
   # The signing environment needs a required reviewer (release.sh step 0):
   # the maintainer, unless it already has one.
   local held
   held=$(env_reviewers signing) || held='[]'
-  if [ "$held" = "[]" ]; then
+  if [[ "$held" = "[]" ]]; then
     me=$(gh api user --jq .id)
     gh api -X PUT "repos/$UPSTREAM/environments/signing" --input - >/dev/null <<JSON
 {"reviewers":[{"type":"User","id":$me}],"deployment_branch_policy":{"protected_branches":false,"custom_branch_policies":true}}
@@ -628,7 +628,7 @@ sync_upstream() {
   local head up
   head=$(git rev-parse HEAD)
   up=$(git ls-remote "$UPSTREAM_URL" refs/heads/main | cut -f1)
-  if [ "$up" = "$head" ]; then step "$UPSTREAM main is already $head"; return; fi
+  if [[ "$up" = "$head" ]]; then step "$UPSTREAM main is already $head"; return; fi
   git merge-base --is-ancestor "$up" "$head" || die "$UPSTREAM main is not an ancestor of main; merge it first"
   # A direct fast-forward first. Where a ruleset or branch protection
   # refuses it (GH013, GH006), the commits go up as a branch and a pull
@@ -650,7 +650,7 @@ sync_upstream() {
   local try
   for try in 1 2 3 4 5 6; do
     gh pr merge "$branch" -R "$UPSTREAM" --merge >/dev/null 2>&1 && { step "$UPSTREAM main merged up to $head ($branch)"; return; }
-    [ "$try" = 6 ] || sleep "${PUBLISH_RETRY_SECONDS:-5}"
+    [[ "$try" = 6 ]] || sleep "${PUBLISH_RETRY_SECONDS:-5}"
   done
   die "could not bring $UPSTREAM main up to $head; merge $branch's pull request, then rerun"
 }
@@ -667,8 +667,8 @@ sync_upstream() {
 # its own commit keeps everything: release.sh resumes from that commit.
 drop_stale_bump() {
   local tree=$1
-  [ -n "$(git -C "$tree" status --porcelain)" ] || return 0
-  [ -z "$(git -C "$tree" rev-list origin/main..HEAD 2>/dev/null)" ] || return 0
+  [[ -n "$(git -C "$tree" status --porcelain)" ]] || return 0
+  [[ -z "$(git -C "$tree" rev-list origin/main..HEAD 2>/dev/null)" ]] || return 0
   git -C "$tree" reset -q --hard
   git -C "$tree" clean -fdq
   step "dropped the version bump an earlier run left uncommitted in $tree"
@@ -676,21 +676,21 @@ drop_stale_bump() {
 
 release_tree() {
   local work=$1 tree="$1/jubarte" src=${2:-$UPSTREAM_URL} origin
-  if [ -d "$tree/.git" ]; then
+  if [[ -d "$tree/.git" ]]; then
     origin=$(git -C "$tree" remote get-url origin 2>/dev/null || true)
-    if [ "$src" = "$UPSTREAM_URL" ]; then
-      [ "$origin" = "$UPSTREAM_URL" ] \
+    if [[ "$src" = "$UPSTREAM_URL" ]]; then
+      [[ "$origin" = "$UPSTREAM_URL" ]] \
         || die "$tree's origin is $origin, not $UPSTREAM_URL (a rehearsal's tree?); move it aside, then rerun"
     else
-      [ "$origin" = "$work/origin.git" ] || [ "$origin" = "$src" ] \
+      [[ "$origin" = "$work/origin.git" ]] || [[ "$origin" = "$src" ]] \
         || die "$tree's origin is $origin, not this rehearsal's (a live release's tree?); use another JUBARTE_RELEASE_WORK"
     fi
   fi
-  if [ -d "$tree/.git" ] && [ "$src" != "$UPSTREAM_URL" ]; then
+  if [[ -d "$tree/.git" ]] && [[ "$src" != "$UPSTREAM_URL" ]]; then
     git -C "$tree" reset -q --hard
     git -C "$tree" clean -fdq
     git -C "$tree" fetch -q "$src" HEAD
-  elif [ -d "$tree/.git" ]; then
+  elif [[ -d "$tree/.git" ]]; then
     git -C "$tree" fetch -q origin main
     drop_stale_bump "$tree"
     git -C "$tree" checkout -q main
@@ -699,7 +699,7 @@ release_tree() {
     mkdir -p "$work"
     git clone -q --recurse-submodules "$src" "$tree"
   fi
-  if [ "$src" != "$UPSTREAM_URL" ]; then
+  if [[ "$src" != "$UPSTREAM_URL" ]]; then
     # A rehearsal: this checkout's HEAD is the tree's main, and origin is a
     # throwaway bare repository whose main is that HEAD, so release.sh's
     # preflight (main == origin/main) holds and nothing can reach GitHub.
@@ -712,7 +712,7 @@ release_tree() {
     git -C "$tree" push -q origin main
     git -C "$tree" fetch -q origin
   fi
-  if [ ! -d "$tree/jubarte-app/.git" ]; then
+  if [[ ! -d "$tree/jubarte-app/.git" ]]; then
     git clone -q "$APP_URL" "$tree/jubarte-app"
   else
     git -C "$tree/jubarte-app" pull -q --ff-only
@@ -722,7 +722,7 @@ release_tree() {
   local p src
   src=$(app_checkout)
   for p in embedded.provisionprofile finder.provisionprofile; do
-    [ ! -f "$src/src-tauri/$p" ] || cp "$src/src-tauri/$p" "$tree/jubarte-app/src-tauri/$p"
+    [[ ! -f "$src/src-tauri/$p" ]] || cp "$src/src-tauri/$p" "$tree/jubarte-app/src-tauri/$p"
   done
   (cd "$tree" && python3 scripts/fetch_fixtures.py >/dev/null)
   # What the app's preflight asks of its checkout: the site's packages and
@@ -740,7 +740,7 @@ check_release_tree() {
   local tree=$1 head=$2 want got
   want=$(git -C "$tree" rev-parse -q --verify "$head^{tree}" 2>/dev/null || true)
   got=$(git -C "$tree" rev-parse "HEAD^{tree}")
-  [ -n "$want" ] && [ "$want" = "$got" ] \
+  [[ -n "$want" ]] && [[ "$want" = "$got" ]] \
     || die "the release tree ($tree, $(git -C "$tree" rev-parse --short HEAD)) is not the commit readiness checked ($head); review upstream main's new commits, then rerun"
 }
 
@@ -775,15 +775,15 @@ run_release() {
     --pypi-summary "$(note "$file" pypi)"
     --github-summary "$(note "$file" github)"
     --how-readme-and-other-docs-were-updated "$(note "$file" docs)")
-  [ -z "$NEW_CRATES" ] || args+=(--local-publish-crates)
-  [ "$#" = 0 ] || args+=("$@")
+  [[ -z "$NEW_CRATES" ]] || args+=(--local-publish-crates)
+  [[ "$#" = 0 ]] || args+=("$@")
   local pybin
   pybin=$(python312_path "$(dirname "$tree")")
   # release.sh step 3 hashes the evidence's samples against the bench's own
   # files when it finds a bench checkout; the release tree has none beside
   # it, so point it at the one beside this checkout.
   local bench=${NEUROTIC_DOCX_BENCH:-$(dirname "$ROOT")/neurotic_docx_bench}
-  [ -d "$bench" ] || bench=""
+  [[ -d "$bench" ]] || bench=""
   (cd "$tree" && PATH="$pybin:$PATH" JUBARTE_APP_DIR="$tree/jubarte-app" NEUROTIC_DOCX_BENCH="$bench" \
     scripts/release.sh "${args[@]}")
 }
@@ -804,7 +804,7 @@ app_store() {
   local ver=$1 tree=$2 build pkg pr
   build=${JUBARTE_APP_BUILD:-$HOME/Library/Caches/jubarte-release/app-v$ver}
   pkg="$build/engine/jubarte-app/dist/Jubarte.pkg"
-  if [ -f "$pkg" ]; then
+  if [[ -f "$pkg" ]]; then
     step "reusing the built pkg $pkg"
   else
     # The app compiles its release/vVER branch's facts in, so that pull
@@ -820,13 +820,13 @@ app_store() {
     (cd "$tree/jubarte-app" && ENGINE_SRC="$UPSTREAM_URL" APP_SRC="$tree/jubarte-app" \
       scripts/build-release-app.sh "v$ver" "$build")
   fi
-  [ -f "$pkg" ] || die "the app build left no pkg at $pkg"
+  [[ -f "$pkg" ]] || die "the app build left no pkg at $pkg"
   local key_id issuer
   key_id=$(asc_field key_id)
   issuer=$(asc_field issuer_id)
   local state
   state=$(asc_build_state "$ver" "$tree")
-  if [ -n "$state" ]; then
+  if [[ -n "$state" ]]; then
     step "App Store Connect already holds a $ver build ($state); no second upload"
   else
     xcrun altool --upload-app -f "$pkg" -t macos --apiKey "$key_id" --apiIssuer "$issuer"
@@ -840,7 +840,7 @@ app_store() {
     esac
     sleep "${PUBLISH_POLL_SECONDS:-30}"
   done
-  [ "$status" = VALID ] || die "the $ver build is not VALID after 30 minutes; rerun to resume"
+  [[ "$status" = VALID ]] || die "the $ver build is not VALID after 30 minutes; rerun to resume"
   (cd "$tree/jubarte-app" && uv run --with cryptography python3 scripts/asc-new-version.py "$ver" --apply)
 }
 
@@ -864,8 +864,8 @@ follow_upstream() {
 resume_upstream() {
   local ver=$1
   git ls-remote --tags "$UPSTREAM_URL" "refs/tags/v$ver" 2>/dev/null | grep . >/dev/null || return 0
-  [ "$(git rev-parse --abbrev-ref HEAD)" = main ] || return 0
-  [ -z "$(git status --porcelain --untracked-files=no)" ] || return 0
+  [[ "$(git rev-parse --abbrev-ref HEAD)" = main ]] || return 0
+  [[ -z "$(git status --porcelain --untracked-files=no)" ]] || return 0
   say "Resuming v$ver (tagged on $UPSTREAM)"
   follow_upstream
 }
@@ -876,15 +876,15 @@ release() {
   local work file head
   work=$(work_dir "$ver" release)
   file=$(notes_file "$ver")
-  [ "$skip_sync" = 1 ] || resume_upstream "$ver"
+  [[ "$skip_sync" = 1 ]] || resume_upstream "$ver"
   readiness "$ver" "$skip_app" || die "readiness failed; fix every FAIL above, then rerun"
   say "Changelog and adoption docs"
   local rows
   rows=$(release_adoption_rows)
   if ! grep -q "^## \[$ver\]" CHANGELOG.md; then promote_changelog "$ver"; else step "## [$ver] is in place"; fi
-  [ -z "$rows" ] || step "docs/adoption rows labelled main are now released: $(printf '%s' "$rows" | tr '\n' ' ')"
+  [[ -z "$rows" ]] || step "docs/adoption rows labelled main are now released: $(printf '%s' "$rows" | tr '\n' ' ')"
   local docs=(CHANGELOG.md)
-  [ ! -d docs/adoption ] || docs+=(docs/adoption)
+  [[ ! -d docs/adoption ]] || docs+=(docs/adoption)
   if ! git diff --quiet -- "${docs[@]}"; then
     git commit -q -m "docs: $ver ships the changelog section and the adoption rows" -- "${docs[@]}"
     git push -q origin HEAD:main
@@ -892,22 +892,22 @@ release() {
   fi
   head=$(git rev-parse HEAD)
   say "Upstream"
-  if [ "$skip_sync" = 1 ]; then step "skipped (--skip-upstream-sync)"; else sync_upstream; fi
+  if [[ "$skip_sync" = 1 ]]; then step "skipped (--skip-upstream-sync)"; else sync_upstream; fi
   say "Release tree"
   release_tree "$work"
   check_release_tree "$work/jubarte" "$head"
   say "release.sh $ver"
   run_release "$ver" "$work/jubarte" "$file" "$@"
-  if [ "$skip_app" = 1 ]; then
+  if [[ "$skip_app" = 1 ]]; then
     say "App Store — skipped (--skip-app-store)"
   else
     say "App Store"
     app_store "$ver" "$work/jubarte"
   fi
   say "Afterwards"
-  [ "$skip_sync" = 1 ] || follow_upstream
-  [ -z "$NEW_CRATES" ] || step "add a trusted publisher on crates.io for:$NEW_CRATES (repository $UPSTREAM, workflow release.yml, environment release)"
-  [ "$skip_app" = 1 ] || step "App Store Connect: refresh the description and screenshots, write What's New, then Submit for Review (MAC_APP_STORE_RELEASE.md, After the upload)"
+  [[ "$skip_sync" = 1 ]] || follow_upstream
+  [[ -z "$NEW_CRATES" ]] || step "add a trusted publisher on crates.io for:$NEW_CRATES (repository $UPSTREAM, workflow release.yml, environment release)"
+  [[ "$skip_app" = 1 ]] || step "App Store Connect: refresh the description and screenshots, write What's New, then Submit for Review (MAC_APP_STORE_RELEASE.md, After the upload)"
   step "v$ver is out on crates.io, npm, PyPI, the MCP Registry and GitHub"
 }
 
@@ -922,15 +922,15 @@ rehearse() {
   say "Release tree (a clone of this checkout)"
   release_tree "$work" "$ROOT"
   say "release.sh $ver --dry-run"
-  [ -f "$file" ] || die "no notes file → scripts/publish.sh --init-notes $ver"
+  [[ -f "$file" ]] || die "no notes file → scripts/publish.sh --init-notes $ver"
   # Stand-ins for what a human writes, only in the rehearsal's own clones,
   # so the dry run shows what else would stop: the engine's dated section
   # (the release promotes [Unreleased]) and the app's section on this engine.
   (cd "$work/jubarte" && promote_changelog "$ver" >/dev/null && release_adoption_rows >/dev/null \
-    && docs=(CHANGELOG.md) && { [ ! -d docs/adoption ] || docs+=(docs/adoption); } \
+    && docs=(CHANGELOG.md) && { [[ ! -d docs/adoption ]] || docs+=(docs/adoption); } \
     && git -c user.name=rehearsal -c user.email=rehearsal@localhost commit -q -m "docs(changelog): $ver (rehearsal)" -- "${docs[@]}" \
     && git push -q origin main)
-  if [ -f "$work/jubarte/jubarte-app/CHANGELOG.md" ] \
+  if [[ -f "$work/jubarte/jubarte-app/CHANGELOG.md" ]] \
      && ! grep -q "^## \[$ver\]" "$work/jubarte/jubarte-app/CHANGELOG.md"; then
     (cd "$work/jubarte/jubarte-app" \
       && printf '## [%s] - %s\n\nRehearsal stand-in: the app on the jubarte-redlines %s engine.\n\n' "$ver" "$(date +%F)" "$ver" > CHANGELOG.rehearsal \
@@ -954,7 +954,7 @@ rehearse() {
 
 main() {
   local mode=release ver="" skip_app=0 skip_sync=0 pass=()
-  while [ "$#" -gt 0 ]; do
+  while [[ "$#" -gt 0 ]]; do
     case "$1" in
       -h|--help) usage 0 ;;
       --check) mode=check ;;
@@ -967,35 +967,35 @@ main() {
       --skip-app-store) skip_app=1 ;;
       --skip-upstream-sync) skip_sync=1 ;;
       -*) pass+=("$1") ;;
-      *) if [ -z "$ver" ]; then ver=$1; else pass+=("$1"); fi ;;
+      *) if [[ -z "$ver" ]]; then ver=$1; else pass+=("$1"); fi ;;
     esac
     shift
   done
-  [ -z "$ver" ] || valid_version "$ver" || die "VERSION must be X.Y.Z, got '$ver'"
+  [[ -z "$ver" ]] || valid_version "$ver" || die "VERSION must be X.Y.Z, got '$ver'"
   case "$mode" in
     check) readiness "$ver" "$skip_app" ;;
-    init) [ -n "$ver" ] || usage 2; init_notes "$ver" ;;
+    init) [[ -n "$ver" ]] || usage 2; init_notes "$ver" ;;
     setup) setup_mcp ;;
     setup-github) setup_github ;;
-    setup-signing) [ -n "$ver" ] || usage 2; setup_signing "$ver" ;;
-    promote) [ -n "$ver" ] || usage 2; promote_changelog "$ver" ;;
-    rehearse) [ -n "$ver" ] || usage 2; rehearse "$ver" ${pass[@]+"${pass[@]}"} ;;
+    setup-signing) [[ -n "$ver" ]] || usage 2; setup_signing "$ver" ;;
+    promote) [[ -n "$ver" ]] || usage 2; promote_changelog "$ver" ;;
+    rehearse) [[ -n "$ver" ]] || usage 2; rehearse "$ver" ${pass[@]+"${pass[@]}"} ;;
     release)
-      [ -n "$ver" ] || usage 2
+      [[ -n "$ver" ]] || usage 2
       # release.sh --dry-run exits 0 having published nothing; the App Store
       # step after it would still run for real.
       local a
       for a in ${pass[@]+"${pass[@]}"}; do
-        [ "$a" != --dry-run ] || die "--dry-run is not a release: scripts/publish.sh --rehearse $ver"
+        [[ "$a" != --dry-run ]] || die "--dry-run is not a release: scripts/publish.sh --rehearse $ver"
       done
       # release.sh reads and publishes jandira-tech/jubarte alone.
-      [ "$UPSTREAM" = jandira-tech/jubarte ] && [ "$UPSTREAM_URL" = https://github.com/jandira-tech/jubarte.git ] \
+      [[ "$UPSTREAM" = jandira-tech/jubarte ]] && [[ "$UPSTREAM_URL" = https://github.com/jandira-tech/jubarte.git ]] \
         || die "a release goes to jandira-tech/jubarte, the repository release.sh publishes; unset JUBARTE_UPSTREAM and JUBARTE_UPSTREAM_URL"
       release "$ver" "$skip_app" "$skip_sync" ${pass[@]+"${pass[@]}"} ;;
   esac
 }
 
 # Sourced by scripts/test_publish_sh.py for its function tests.
-if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+if [[ "${BASH_SOURCE[0]}" = "$0" ]]; then
   main "$@"
 fi
