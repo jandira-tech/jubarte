@@ -6,9 +6,24 @@
 # Dependabot, so each ecosystem the repository ships is named here.
 version: 2
 updates:
+  # The root has an entry of its own to work around dependabot-core#17352:
+  # the root manifest is a package and the workspace root, so Dependabot
+  # also fetches it as ../Cargo.toml, loses the real one, and every grouped
+  # update fails with "No Cargo.toml!". exclude-paths is relative to each
+  # directory, and for the directories below ../Cargo.toml is the real
+  # workspace root, so they keep their own entry. Merge the two entries
+  # back once that issue is fixed (scripts/test_dependabot_config.py).
+  - package-ecosystem: "cargo"
+    directory: "/"
+    exclude-paths:
+      - "../Cargo.toml"
+    schedule:
+      interval: "weekly"
+    groups:
+      cargo-minor-patch:
+        update-types: ["minor", "patch"]
   - package-ecosystem: "cargo"
     directories:
-      - "/"
       - "/jubarte-python"
       - "/jubarte-wasm"
       - "/jubarte-rust-inproc"
