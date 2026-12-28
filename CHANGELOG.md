@@ -15,6 +15,8 @@ See [docs/maintainers/VERSIONING.md](docs/maintainers/VERSIONING.md) for the rel
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-28
+
 ### Added
 
 - **The npm package draws East Asian, Lato, Montserrat and Roboto text in open faces of its own** (arthrod/jubarte#436, arthrod/jubarte#441). An optional companion package, `jubarte-fonts`, carries Noto Sans JP, Noto Serif JP and Noto Sans TC for MS Gothic, MS Mincho, Yu Gothic and Microsoft JhengHei, with Lato, Montserrat, Roboto, and Caladea and Gelasio for Cambria and Georgia; the node and web entries register its faces when it is installed (`init({fontPack: false})` turns that off in the browser; the browser looks for the pack beside the package and, for npm's nested install, under it, tries the next place when a request fails, and goes on without it after `fontPackTimeout` ms, 30 000 by default; a runtime without `AbortController` cannot bound the requests and goes on without the pack). A browser bundle that does not serve the pack's files beside the package passes the manifest's URL, `init({fontPack: "/fonts/jubarte-fonts/manifest.json"})`, with the font files it lists served beside it. `registerFont(family, bold, italic, bytes)` registers any other TrueType face; a CFF program is refused. A registered face answers only where no file on the machine does, and it is measured in the advances of the family it stands in for. Clearing the registry gives each family back to the face it had before, and the font report says `registered` for a registered program wherever it is drawn from. The pack's font programs are built from google/fonts at a pinned commit (`build_fonts.py`, `fonts.lock.json`), byte for byte the same on every build.
@@ -5428,6 +5430,7 @@ measured Q0 performance stack) plus release tooling (`VERSIONING.md`,
 - See [KNOWN_ISSUES.md](KNOWN_ISSUES.md); the covering tests are marked
   `#[ignore]` with matching reasons.
 
+[0.22.0]: https://github.com/jandira-tech/jubarte/releases/tag/v0.22.0
 [0.21.0]: https://github.com/jandira-tech/jubarte/releases/tag/v0.21.0
 [0.20.0]: https://github.com/jandira-tech/jubarte/releases/tag/v0.20.0
 [0.19.0]: https://github.com/jandira-tech/jubarte/releases/tag/v0.19.0
