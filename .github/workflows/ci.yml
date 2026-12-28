@@ -258,18 +258,6 @@ jobs:
         # is excluded from instrumentation; all production code is counted.
         run: cargo llvm-cov --all-features --workspace --branch --doctests --lcov --output-path lcov.info -- --skip markdown_and_docx_round_trip_exactly
 
-      - name: Upload to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          files: lcov.info
-          # Public repo, so uploads work tokenless — but tokenless is rate-limited
-          # and can drop reports. The secret is used when present.
-          token: ${{ secrets.CODECOV_TOKEN }}
-          # A silently-missing report is worse than a red build: it looks like
-          # coverage simply didn't change.
-          fail_ci_if_error: true
-          verbose: true
-
       - name: Production coverage floors (95% lines, 88% branches)
         run: |
           # `report` takes no --workspace: name every member, or the report
@@ -281,6 +269,22 @@ jobs:
             < <(jq -r '.workspace_members as $m | .packages[] | select(.id as $i | $m | index($i)) | .name' metadata.json)
           cargo llvm-cov report --branch --json "${packages[@]}" --output-path coverage.json
           python3 scripts/coverage_gate.py coverage.json metadata.json
+
+      # After the floors, so a refused upload never hides them, and still sent
+      # when a floor fails. Only the main repository holds CODECOV_TOKEN:
+      # Codecov refuses a fork's own push to a protected branch without it.
+      - name: Upload to Codecov
+        if: ${{ !cancelled() && github.repository == 'jandira-tech/jubarte' && hashFiles('lcov.info') != '' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: lcov.info
+          # Public repo, so uploads work tokenless — but tokenless is rate-limited
+          # and can drop reports. The secret is used when present.
+          token: ${{ secrets.CODECOV_TOKEN }}
+          # A silently-missing report is worse than a red build: it looks like
+          # coverage simply didn't change.
+          fail_ci_if_error: true
+          verbose: true
 
   msrv:
     if: github.event.action != 'closed'
