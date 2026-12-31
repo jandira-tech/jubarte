@@ -90,6 +90,8 @@ exclude = [
   { path = "wheels/**", format = "sdist" },
   # The jubarte-redlines shim is its own distribution (compat/pyproject.toml).
   { path = "compat/**", format = "sdist" },
+  # So is the jubarte-mcp launcher (mcp/pyproject.toml).
+  { path = "mcp/**", format = "sdist" },
   { path = "dist/**", format = "sdist" },
   { path = "jubarte-app/**", format = "sdist" },
   { path = "jubarte-wasm/**", format = "sdist" },

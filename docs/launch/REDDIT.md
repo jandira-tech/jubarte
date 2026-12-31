@@ -64,7 +64,7 @@ Tools include document read/inspect, compare to native tracked changes, edit pla
 
 The Agent Skill is a folder with `SKILL.md`, references, and the binary. Full packages embed fonts. Slim packages do not; they still read, edit, compare, and validate, while PDF and PNG rendering uses host fonts. [S5] [S14]
 
-Engine evidence for 0.20.0 is in the repo: redline mean 74.109 on 600 pairs versus Docxodus 71.673 (Docxodus scored 543 of the 600 pairs), and PDF mean 78.0156 on 860 documents versus LibreOffice 58.0667, with Word PDFs as references. These are engine numbers, not MCP-server numbers. [S6] [S7] [S8] [S9]
+Engine evidence for 0.22.0 is in the repo: redline mean 75.1364 on 600 pairs versus Docxodus 71.673 (Docxodus scored 543 of the 600 pairs), and PDF mean 79.3226 on 860 documents versus LibreOffice 58.0667, with Word PDFs as references. These are engine numbers, not MCP-server numbers. [S6] [S7] [S8] [S9]
 
 `[DECIDE: link]`
 

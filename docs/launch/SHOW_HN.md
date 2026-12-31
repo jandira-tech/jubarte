@@ -29,7 +29,7 @@ The skill is a folder named `jubarte/` with `SKILL.md` and references. The same 
 
 The engine writes native Word insertions, deletions, moves, and formatting changes. It does not automate Microsoft Word or LibreOffice. “Word-faithful” here is an engineering target measured against Microsoft Word behavior, not byte-for-byte identity, and the differences are documented. [S1] [S2] [S11]
 
-For the 0.20.0 engine release, the repository carries scored evidence. On a fixed set of 600 redline pairs with Word PDFs as references, jubarte’s mean was 74.109; Docxodus’s was 71.673 on the 543 pairs it scored. Three jubarte redlines were scored zero; the evidence spec defines `failures` as documents scored zero. On a fixed set of 860 conversion documents, jubarte’s mean was 78.0156; LibreOffice’s was 58.0667; no jubarte conversion in that sample scored zero. Those are engine numbers, not measurements of the MCP server or skill. [S6] [S7] [S8] [S9]
+For the 0.22.0 engine release, the repository carries scored evidence. On a fixed set of 600 redline pairs with Word PDFs as references, jubarte’s mean was 75.1364; Docxodus’s was 71.673 on the 543 pairs it scored. Four jubarte redlines were scored zero; the evidence spec defines `failures` as documents scored zero. On a fixed set of 860 conversion documents, jubarte’s mean was 79.3226; LibreOffice’s was 58.0667; no jubarte conversion in that sample scored zero. Those are engine numbers, not measurements of the MCP server or skill. [S6] [S7] [S8] [S9]
 
 The known issues are public too: some mismatched-table shapes, one float-layout case, and CJK text in WebAssembly PDFs when no font is embedded. [S12]
 

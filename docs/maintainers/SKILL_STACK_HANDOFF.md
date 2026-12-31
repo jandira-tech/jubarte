@@ -43,7 +43,7 @@ stack top-first, never cherry-pick a lower layer alone.
   publication, one job slot, cancellation and size limits.
 - MCP Apps card `ui://jubarte/document.html`
   (`crates/jubarte-mcp/assets/document.html.gz`, pinned by
-  `scripts/sync_ui_card.py`, cap 2,097,152 gzip bytes; now 2,045,774).
+  `scripts/sync_ui_card.py`, cap 2,097,152 gzip bytes; now 2,046,817).
   `docx_view` returns the `docx_read` markup to the model, optional
   Word-style PNG pages (5 per call at most), and shows 1 to 3 documents
   side by side (#272, #273).

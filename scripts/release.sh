@@ -1531,7 +1531,8 @@ uvx --no-build --from maturin==1.16.0 maturin sdist --manifest-path jubarte-pyth
 # The pypi summary must survive into the sdist or we stop here.
 sdist=$(find target/release-check -maxdepth 1 -name '*.tar.gz' 2>/dev/null | head -1)
 [[ -n "$sdist" ]] || die "maturin produced no sdist"
-member=$(tar -tzf "$sdist" | grep '/pyproject.toml$' | head -1)
+# The sdist's own, one folder deep: a nested package's sorts before it.
+member=$(tar -tzf "$sdist" | grep -E '^[^/]+/pyproject\.toml$' | head -1)
 [[ -n "$member" ]] || die "sdist has no pyproject.toml"
 tar -xzOf "$sdist" "$member" | grep -F "# release-notes v$VER" >/dev/null \
   || die "pypi summary comment did not make it into the sdist"

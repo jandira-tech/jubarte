@@ -652,6 +652,14 @@ class Repairs0112(unittest.TestCase):
         wipe = s7.index("rm -rf target/release-check")
         self.assertLess(wipe, s7.index("maturin sdist"))
 
+    def test_step7_reads_the_sdists_own_pyproject(self) -> None:
+        # jubarte-python/mcp/pyproject.toml sorted first and carries no summary (0.22.0)
+        line = next(ln for ln in step(7).splitlines() if ln.startswith("member="))
+        names = "p-1/jubarte-python/mcp/pyproject.toml\np-1/pyproject.toml\n"
+        script = f"tar() {{ printf '%s' '{names}'; }}\nsdist=x\n{line}\nprintf '%s' \"$member\""
+        out = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=True).stdout
+        self.assertEqual(out, "p-1/pyproject.toml")
+
     def test_step11_refuses_partial_wheels_without_consent(self) -> None:
         s11 = step(11)
         consent = s11.index('[ "$NO_WAIT" = 1 ]')

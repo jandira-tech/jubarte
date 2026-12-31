@@ -85,11 +85,11 @@ Yes. The current MCP contract marks read paths as read-only so hosts can approve
 
 ### What do the benchmark numbers cover?
 
-The 0.20.0 release evidence scores redlines on 600 pairs and conversion on 860 documents, with Word PDFs as references. Redline mean was 74.109 for jubarte and 71.673 for Docxodus on the 543 pairs it scored, with 3 jubarte failures. Conversion mean was 78.0156 for jubarte and 58.0667 for LibreOffice, with no jubarte failures. `failures` means documents scored zero. These are engine numbers, not MCP server or skill numbers. [S6] [S7] [S8] [S9]
+The 0.22.0 release evidence scores redlines on 600 pairs and conversion on 860 documents, with Word PDFs as references. Redline mean was 75.1364 for jubarte and 71.673 for Docxodus on the 543 pairs it scored, with 4 jubarte failures. Conversion mean was 79.3226 for jubarte and 58.0667 for LibreOffice, with no jubarte failures. `failures` means documents scored zero. These are engine numbers, not MCP server or skill numbers. [S6] [S7] [S8] [S9]
 
 ### Are the samples fully consistent?
 
-The release evidence spec describes the redline and conversion samples as 600-item samples, but the 0.20.0 conversion results JSON records `sample.n = 860`. Use the results JSON for the scored count and say what it measures. `[DECIDE: whether to call out this discrepancy in public copy.]` [S6] [S8]
+The release evidence spec describes the redline and conversion samples as 600-item samples, but the 0.22.0 conversion results JSON records `sample.n = 860`. Use the results JSON for the scored count and say what it measures. `[DECIDE: whether to call out this discrepancy in public copy.]` [S6] [S8]
 
 ### What does a failure mean?
 

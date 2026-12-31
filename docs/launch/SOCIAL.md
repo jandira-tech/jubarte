@@ -33,7 +33,7 @@ On MCP Apps hosts, results can appear as a card with paginated pages and Tracked
 
 **Post 5**
 
-The 0.20.0 engine evidence: redline mean 74.109 on 600 pairs against Docxodus 71.673 (Docxodus scored 543 of the 600 pairs); PDF mean 78.0156 on 860 documents against LibreOffice 58.0667. Word PDFs were the references. These are engine numbers, not MCP-server numbers. [S7] [S8] [S6]
+The 0.22.0 engine evidence: redline mean 75.1364 on 600 pairs against Docxodus 71.673 (Docxodus scored 543 of the 600 pairs); PDF mean 79.3226 on 860 documents against LibreOffice 58.0667. Word PDFs were the references. These are engine numbers, not MCP-server numbers. [S7] [S8] [S6]
 
 **Post 6**
 
@@ -55,7 +55,7 @@ The server runs as `jubarte mcp --root DIR`. It confines paths to that root, ope
 
 For legal and legal-ops work, the useful part is the chain: compare, list each change by ID, resolve only the changes you name, and verify that the resolved text matches the expected version. The repository’s consulting-letter example records 9 revisions; its reject output restores the original text. [S13]
 
-The 0.20.0 evidence is public. On 600 redline pairs scored against Word PDFs, jubarte’s mean was 74.109 and Docxodus’s was 71.673 on the 543 pairs it scored, with 3 jubarte redlines scored zero. On 860 conversion documents, jubarte’s mean was 78.0156 and LibreOffice’s was 58.0667, with no jubarte conversion scored zero. Those numbers describe the engine, not the new packages. [S7] [S8] [S6] [S9]
+The 0.22.0 evidence is public. On 600 redline pairs scored against Word PDFs, jubarte’s mean was 75.1364 and Docxodus’s was 71.673 on the 543 pairs it scored, with 4 jubarte redlines scored zero. On 860 conversion documents, jubarte’s mean was 79.3226 and LibreOffice’s was 58.0667, with no jubarte conversion scored zero. Those numbers describe the engine, not the new packages. [S7] [S8] [S6] [S9]
 
 Word-faithful remains an engineering target, not byte-for-byte identity. Known differences and open issues are documented in the repository. [S1] [S11] [S12]
 
@@ -69,7 +69,7 @@ A three-post thread; each post stays under Bluesky's 300-character limit without
 
 2/3 One binary, an absolute file root, native tracked changes, validation, and a document card on MCP Apps hosts. No Python, Node, LibreOffice, pandoc, or Word process behind the server. [S1] [S4] [S5]
 
-3/3 0.20.0 engine evidence: 600 redline pairs, mean 74.109 vs Docxodus 71.673 (Docxodus scored 543 of the 600 pairs); 860 conversions, mean 78.0156 vs LibreOffice 58.0667. Word PDFs were references. Not MCP-server numbers. [S7] [S8] [S6]
+3/3 0.22.0 engine evidence: 600 redline pairs, mean 75.1364 vs Docxodus 71.673 (Docxodus scored 543 of the 600 pairs); 860 conversions, mean 79.3226 vs LibreOffice 58.0667. Word PDFs were references. Not MCP-server numbers. [S7] [S8] [S6]
 
 `[DECIDE: link]`
 
@@ -81,6 +81,6 @@ The server takes an absolute root, writes new output paths under it, opens no ne
 
 Full packages embed fonts. Slim packages do not; they still read, edit, compare, and validate, but PDF and PNG output needs host fonts. [S5]
 
-0.20.0 engine evidence: 600 redline pairs and 860 conversion documents scored against Word PDFs. The results JSONs name the exact samples. [S7] [S8] [S9]
+0.22.0 engine evidence: 600 redline pairs and 860 conversion documents scored against Word PDFs. The results JSONs name the exact samples. [S7] [S8] [S9]
 
 `[DECIDE: link]`

@@ -31,7 +31,7 @@ The MCP server exposes that engine as tools. The Agent Skill tells the host when
 2. **Native tracked changes, not a text dump.** Compare writes Word insertions, deletions, moves, and formatting changes into the DOCX. Changes can be listed and resolved by ID, author, or kind. [S1] [S2]
 3. **An agent can check its own work.** `changes`, `validate`, `diff`, and `accept`/`reject` are part of the same tool set, so the agent can verify that accept and reject reconstruct the expected sides. [S2] [S4] [S13]
 4. **A card when the host supports it.** MCP Apps hosts show paginated pages with Tracked, Original, and Accepted views, discussion threads, and change counts. Hosts without MCP Apps get the same text results. [S4]
-5. **Measured, with limits stated.** The 0.20.0 release evidence scores redlines on 600 pairs and PDF conversion on 860 documents, with Word PDFs as references. The scores are engine evidence, not a measurement of the new MCP server or skill package. [S6] [S7] [S8] [S9]
+5. **Measured, with limits stated.** The 0.22.0 release evidence scores redlines on 600 pairs and PDF conversion on 860 documents, with Word PDFs as references. The scores are engine evidence, not a measurement of the new MCP server or skill package. [S6] [S7] [S8] [S9]
 
 ## What not to say
 
@@ -46,8 +46,8 @@ The MCP server exposes that engine as tools. The Agent Skill tells the host when
 | Claim | Scope | Source |
 | --- | --- | --- |
 | Native tracked changes, clean copies, validation, PDF and PNG from one engine | Engine capability | [S1] [S2] |
-| Redline mean 74.109 against Docxodus 71.673 on the 543 of those pairs it completed; 3 scored-zero redlines | jubarte 0.20.0 engine, Word PDF references | [S7] [S6] |
-| PDF mean 78.0156 against LibreOffice 58.0667 on 860 documents; 0 scored-zero conversions | jubarte 0.20.0 engine, Word PDF references | [S8] [S6] |
+| Redline mean 75.1364 against Docxodus 71.673 on the 543 of those pairs it completed; 4 scored-zero redlines | jubarte 0.22.0 engine, Word PDF references | [S7] [S6] |
+| PDF mean 79.3226 against LibreOffice 58.0667 on 860 documents; 0 scored-zero conversions | jubarte 0.22.0 engine, Word PDF references | [S8] [S6] |
 | Existing install added 36 MB to a fresh container, with a 14 MB download | jubarte 0.11.2, measured on 2026-10-04; not the new skill package | [S10] |
 | Slim total budget of at most 16,146,432 bytes (the protocol ceiling is 16,777,216) | Plan limit for the new package, not a measured artifact | [S5] |
 | The example redline has 9 revisions and reject restores the original text | One checked example, not a benchmark | [S13] |

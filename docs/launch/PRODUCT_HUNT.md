@@ -31,7 +31,7 @@ The server runs as `jubarte mcp --root DIR`. It confines paths to that root, wri
 
 The Agent Skill bundles `SKILL.md`, references, and the binary. Full packages embed fonts. Slim packages leave PDF and PNG rendering to host fonts, while read, edit, compare, and validate still work. [S5] [S14]
 
-The 0.20.0 engine evidence is in the repository: redline mean 74.109 on 600 pairs and PDF mean 78.0156 on 860 documents, both scored against Word PDFs. Those numbers describe the engine, not the new packages. Word-faithful is an engineering target, not byte-for-byte identity. [S6] [S7] [S8] [S1]
+The 0.22.0 engine evidence is in the repository: redline mean 75.1364 on 600 pairs and PDF mean 79.3226 on 860 documents, both scored against Word PDFs. Those numbers describe the engine, not the new packages. Word-faithful is an engineering target, not byte-for-byte identity. [S6] [S7] [S8] [S1]
 
 `[DECIDE: launch URL and gallery link]`
 

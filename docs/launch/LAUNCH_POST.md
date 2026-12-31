@@ -52,7 +52,7 @@ The skill is a folder named `jubarte/` with `SKILL.md` and references. The same 
 
 ## What the numbers mean
 
-The 0.20.0 release evidence is public. On 600 redline pairs scored against Word PDFs, jubarte’s mean was 74.109 and Docxodus’s was 71.673 on the 543 pairs it scored; 3 jubarte redlines scored zero. On 860 DOCX-to-PDF conversions, jubarte’s mean was 78.0156 and LibreOffice’s was 58.0667; no jubarte conversion scored zero. The spec defines `failures` as documents scored zero. These numbers describe the engine, not the MCP server or skill. Missing outputs score zero, and each result file names its exact sample. [S6] [S7] [S8] [S9]
+The 0.22.0 release evidence is public. On 600 redline pairs scored against Word PDFs, jubarte’s mean was 75.1364 and Docxodus’s was 71.673 on the 543 pairs it scored; 4 jubarte redlines scored zero. On 860 DOCX-to-PDF conversions, jubarte’s mean was 79.3226 and LibreOffice’s was 58.0667; no jubarte conversion scored zero. The spec defines `failures` as documents scored zero. These numbers describe the engine, not the MCP server or skill. Missing outputs score zero, and each result file names its exact sample. [S6] [S7] [S8] [S9]
 
 ## Boundaries we state plainly
 
