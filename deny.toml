@@ -125,6 +125,9 @@ allow-build-scripts = [
     "crossbeam-utils",
     "curve25519-dalek",
     "encoding_rs",
+    # filetime 0.2.30 (through tar, under self_update) asks rustc for its
+    # version and sets a cfg. A rustc probe; nothing native.
+    "filetime",
     "getrandom",
     "httparse",
     "io-extras",
