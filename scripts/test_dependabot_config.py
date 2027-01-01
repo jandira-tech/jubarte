@@ -39,6 +39,17 @@ ALIAS = "../Cargo.toml"
 CARGO_DIRECTORIES = {"/", "/jubarte-python", "/jubarte-wasm", "/jubarte-rust-inproc", "/fuzz"}
 
 
+def ci_runs_dependabot_test(workflow_text: str) -> bool:
+    """True when an active CI step runs the Dependabot config regression."""
+    workflow = yaml.safe_load(workflow_text)
+    for job in workflow.get("jobs", {}).values():
+        for step in job.get("steps") or []:
+            run = step.get("run")
+            if isinstance(run, str) and "python3 scripts/test_dependabot_config.py" in run:
+                return True
+    return False
+
+
 def cargo_entries() -> list[dict]:
     config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
     return [u for u in config["updates"] if u["package-ecosystem"] == "cargo"]
@@ -87,17 +98,14 @@ class DependabotCargoConfig(unittest.TestCase):
             self.assertEqual(e["schedule"]["interval"], "weekly")
 
     def test_ci_runs_this_regression(self) -> None:
-        workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
-        commands = []
-        for job in workflow.get("jobs", {}).values():
-            for step in job.get("steps") or []:
-                run = step.get("run")
-                if isinstance(run, str):
-                    commands.append(run)
-        self.assertTrue(
-            any("python3 scripts/test_dependabot_config.py" in command for command in commands),
-            "ci.yml has no active run step for scripts/test_dependabot_config.py",
+        text = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertTrue(ci_runs_dependabot_test(text))
+        commented = text.replace(
+            "      - run: python3 scripts/test_dependabot_config.py\n",
+            "      # - run: python3 scripts/test_dependabot_config.py\n",
         )
+        self.assertNotEqual(commented, text)
+        self.assertFalse(ci_runs_dependabot_test(commented))
 
     def test_held_back_crates_are_ignored_until_their_checks_pass(self) -> None:
         expected = {

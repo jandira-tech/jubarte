@@ -16,7 +16,7 @@
     "@chenglou/pretext": "0.0.5",
     "@premirror/core": "workspace:*",
     "prosemirror-keymap": "^1.2.0",
-    "prosemirror-model": "1.25.12",
+    "prosemirror-model": "1.26.0",
     "prosemirror-state": "^1.4.3",
     "prosemirror-transform": "^1.10.4"
   }
