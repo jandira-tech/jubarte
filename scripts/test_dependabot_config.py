@@ -86,6 +86,58 @@ class DependabotCargoConfig(unittest.TestCase):
             self.assertEqual(sorted(group["update-types"]), ["minor", "patch"])
             self.assertEqual(e["schedule"]["interval"], "weekly")
 
+    def test_ci_runs_this_regression(self) -> None:
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn("python3 scripts/test_dependabot_config.py", workflow)
+
+
+def locked_versions(lock: Path, name: str) -> set[str]:
+    """Every version a Cargo.lock records for `name`."""
+    with lock.open("rb") as f:
+        doc = tomllib.load(f)
+    return {p["version"] for p in doc.get("package", []) if p.get("name") == name}
+
+
+def version_tuple(text: str) -> tuple[int, ...]:
+    parts = []
+    for piece in text.split("."):
+        digits = "".join(c for c in piece if c.isdigit())
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
+class DependencyUpdateHolds(unittest.TestCase):
+    """The holds and inventory edits that landed with the lockfile refresh."""
+
+    def test_filetime_probe_is_on_the_deny_inventory(self) -> None:
+        deny = tomllib.loads((ROOT / "deny.toml").read_text(encoding="utf-8"))
+        allowed = deny["bans"]["build"]["allow-build-scripts"]
+        self.assertIn("filetime", allowed)
+        self.assertTrue(locked_versions(ROOT / "Cargo.lock", "filetime"))
+
+    def test_mcpb_lock_takes_node_forge_past_the_1_4_4_advisories(self) -> None:
+        # GHSA-9qhm-wq3j-j774 and the sibling 1.5.0 fixes; #2604 asked for
+        # 1.5.0, and this tree already carries a later 1.x.
+        lock = (ROOT / "packaging/mcpb/pnpm-lock.yaml").read_text(encoding="utf-8")
+        found = []
+        for line in lock.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("node-forge@"):
+                found.append(stripped.split("@", 1)[1].rstrip(":"))
+            elif stripped.startswith("node-forge:"):
+                found.append(stripped.split(":", 1)[1].strip())
+        self.assertTrue(found, "packaging/mcpb/pnpm-lock.yaml names no node-forge")
+        for version in found:
+            self.assertGreaterEqual(version_tuple(version), (1, 5, 0), version)
+
+    def test_wasm_lock_still_has_no_tokio(self) -> None:
+        # js-sys 0.3.108 declares tokio for emscripten; check_no_network.py
+        # then reads a network crate in the default wasm graph.
+        self.assertEqual(locked_versions(ROOT / "jubarte-wasm" / "Cargo.lock", "tokio"), set())
+        self.assertEqual(locked_versions(ROOT / "jubarte-wasm" / "Cargo.lock", "js-sys"), {"0.3.107"})
+
 
 if __name__ == "__main__":
     unittest.main()
