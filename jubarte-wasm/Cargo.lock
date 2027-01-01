@@ -772,9 +772,9 @@ checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
 name = "oxml-opc"
-version = "0.15.0"
+version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74e434c521bd393b1f3d0b8f8b8b8e7a4ba276e403918b74704d27c629af7bd2"
+checksum = "57436bf9e052d5d27733ee1e523f802ae6c1216bec78dbbd9d8374a20fa26bd9"
 dependencies = [
  "quick-xml 0.41.0",
  "thiserror",
