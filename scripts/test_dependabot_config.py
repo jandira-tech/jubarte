@@ -12,8 +12,10 @@ a package and the workspace root, and its own dependencies use
 `workspace = true`, so Dependabot looks for the workspace root of the root
 itself, fetches the same file a second time as `../Cargo.toml`, and that
 alias replaces the real `Cargo.toml` in the grouped update. Excluding
-`../Cargo.toml` for the root directory avoids it, as other projects hit by
-the same regression found.
+the alias for the root directory avoids it. GitHub rejects an
+`exclude-paths` pattern that contains `..`, so the root entry uses
+`.?/Cargo.toml`, which matches `../Cargo.toml` and no file in this
+repository.
 
 `exclude-paths` patterns are relative to each listed directory, so the
 workaround sits on an entry of its own for `/`: the other directories are
@@ -25,6 +27,7 @@ Run with PyYAML: `uv run --with pyyaml python3 scripts/test_dependabot_config.py
 
 from __future__ import annotations
 
+import fnmatch
 import tomllib
 import unittest
 from pathlib import Path
@@ -33,7 +36,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / ".github/dependabot.yml"
-ALIAS = "../Cargo.toml"
+ALIAS = ".?/Cargo.toml"
+FETCHED_ALIAS = "../Cargo.toml"
 
 # Every Cargo project with its own lockfile that Dependabot keeps current.
 CARGO_DIRECTORIES = {"/", "/jubarte-python", "/jubarte-wasm", "/jubarte-rust-inproc", "/fuzz"}
@@ -83,13 +87,19 @@ class DependabotCargoConfig(unittest.TestCase):
         roots = [e for e in cargo_entries() if "/" in directories(e)]
         self.assertEqual(len(roots), 1)
         self.assertEqual(directories(roots[0]), ["/"])
-        self.assertIn(ALIAS, roots[0].get("exclude-paths", []))
+        excluded = roots[0].get("exclude-paths", [])
+        self.assertIn(ALIAS, excluded)
+        self.assertTrue(all(".." not in pattern for pattern in excluded))
+        self.assertTrue(fnmatch.fnmatch(FETCHED_ALIAS, ALIAS))
+        self.assertFalse(fnmatch.fnmatch("Cargo.toml", ALIAS))
 
     def test_no_other_entry_drops_the_workspace_root(self) -> None:
         for e in cargo_entries():
             if "/" in directories(e):
                 continue
-            self.assertNotIn(ALIAS, e.get("exclude-paths", []), directories(e))
+            excluded = e.get("exclude-paths", [])
+            self.assertNotIn(ALIAS, excluded, directories(e))
+            self.assertNotIn(FETCHED_ALIAS, excluded, directories(e))
 
     def test_each_entry_keeps_the_minor_and_patch_group(self) -> None:
         for e in cargo_entries():
