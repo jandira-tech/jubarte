@@ -22,6 +22,14 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: ["minor", "patch"]
+    # Held until deny.toml admits aws-lc and the wasm graph stays off tokio.
+    ignore:
+      - dependency-name: "ureq"
+        versions: [">= 3.6.0"]
+      - dependency-name: "js-sys"
+        versions: [">= 0.3.108"]
+      - dependency-name: "wasm-bindgen"
+        versions: [">= 0.2.131"]
   - package-ecosystem: "cargo"
     directories:
       - "/jubarte-python"
@@ -36,6 +44,13 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: ["minor", "patch"]
+    ignore:
+      - dependency-name: "ureq"
+        versions: [">= 3.6.0"]
+      - dependency-name: "js-sys"
+        versions: [">= 0.3.108"]
+      - dependency-name: "wasm-bindgen"
+        versions: [">= 0.2.131"]
   # Actions are pinned to commit SHAs with the release tag in a trailing
   # comment (`uses: owner/repo@<sha> # vX.Y.Z`); Dependabot updates both.
   - package-ecosystem: "github-actions"

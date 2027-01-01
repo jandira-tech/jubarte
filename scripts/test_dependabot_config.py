@@ -87,8 +87,28 @@ class DependabotCargoConfig(unittest.TestCase):
             self.assertEqual(e["schedule"]["interval"], "weekly")
 
     def test_ci_runs_this_regression(self) -> None:
-        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        self.assertIn("python3 scripts/test_dependabot_config.py", workflow)
+        workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8"))
+        commands = []
+        for job in workflow.get("jobs", {}).values():
+            for step in job.get("steps") or []:
+                run = step.get("run")
+                if isinstance(run, str):
+                    commands.append(run)
+        self.assertTrue(
+            any("python3 scripts/test_dependabot_config.py" in command for command in commands),
+            "ci.yml has no active run step for scripts/test_dependabot_config.py",
+        )
+
+    def test_held_back_crates_are_ignored_until_their_checks_pass(self) -> None:
+        expected = {
+            "ureq": [">= 3.6.0"],
+            "js-sys": [">= 0.3.108"],
+            "wasm-bindgen": [">= 0.2.131"],
+        }
+        for entry in cargo_entries():
+            ignored = {rule["dependency-name"]: rule.get("versions") for rule in entry.get("ignore", [])}
+            for name, versions in expected.items():
+                self.assertEqual(ignored.get(name), versions, (directories(entry), name))
 
 
 def locked_versions(lock: Path, name: str) -> set[str]:
@@ -98,14 +118,16 @@ def locked_versions(lock: Path, name: str) -> set[str]:
     return {p["version"] for p in doc.get("package", []) if p.get("name") == name}
 
 
-def version_tuple(text: str) -> tuple[int, ...]:
+def stable_version(text: str) -> tuple[int, ...] | None:
+    """Numeric release of a stable version; None for a prerelease or build."""
+    if "-" in text or "+" in text:
+        return None
     parts = []
     for piece in text.split("."):
-        digits = "".join(c for c in piece if c.isdigit())
-        if not digits:
-            break
-        parts.append(int(digits))
-    return tuple(parts)
+        if not piece.isdigit():
+            return None
+        parts.append(int(piece))
+    return tuple(parts) if parts else None
 
 
 class DependencyUpdateHolds(unittest.TestCase):
@@ -125,12 +147,18 @@ class DependencyUpdateHolds(unittest.TestCase):
         for line in lock.splitlines():
             stripped = line.strip()
             if stripped.startswith("node-forge@"):
-                found.append(stripped.split("@", 1)[1].rstrip(":"))
+                found.append(stripped.split("@", 1)[1].split(":", 1)[0].strip())
             elif stripped.startswith("node-forge:"):
                 found.append(stripped.split(":", 1)[1].strip())
         self.assertTrue(found, "packaging/mcpb/pnpm-lock.yaml names no node-forge")
         for version in found:
-            self.assertGreaterEqual(version_tuple(version), (1, 5, 0), version)
+            parsed = stable_version(version)
+            self.assertIsNotNone(parsed, version)
+            self.assertGreaterEqual(parsed, (1, 5, 0), version)
+
+    def test_a_node_forge_prerelease_does_not_meet_the_floor(self) -> None:
+        self.assertIsNone(stable_version("1.5.0-rc.1"))
+        self.assertEqual(stable_version("1.7.0"), (1, 7, 0))
 
     def test_wasm_lock_still_has_no_tokio(self) -> None:
         # js-sys 0.3.108 declares tokio for emscripten; check_no_network.py
