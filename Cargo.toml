@@ -254,7 +254,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 flate2 = "1.1" # optional `/FlateDecode` on PDF streams (already in the tree via zip/png, but a transitive dep is not usable directly)
 png = "0.18" # PNG pictures passed through to the PDF undecoded, or decoded a row at a time (`convert::png_pass`); already in the tree through image
 crc32fast = "1.5" # the PNG chunks' CRCs checked before a picture is passed through (`convert::png_pass`); already in the tree through flate2 and png
-quick-xml = "0.42" # checked XML admission (`xmllinq::parse::validate_xml`) before the permissive DOM parser
+quick-xml = "0.43" # checked XML admission (`xmllinq::parse::validate_xml`) before the permissive DOM parser
 # `OpcError::Xml`/`XmlAttr` (oxml-opc 0.15.0) carry quick-xml 0.41's error types,
 # and 0.42's (`QName` now wraps `&str`, new error paths) do not convert to them.
 # The OPC record scanner reads with the same 0.41 the payload has, so a syntax
