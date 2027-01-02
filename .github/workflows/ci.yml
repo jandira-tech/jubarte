@@ -59,7 +59,7 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           components: rustfmt, clippy
           # jubarte-wasm is linted for the target it ships on.
@@ -67,7 +67,7 @@ jobs:
       # mbx's cache server is on the self-hosted network; GitHub's
       # runners (LINUX_RUNNER=ubuntu-latest) use rust-cache instead.
       - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
-        uses: ./.github/actions/mbx
+        uses: $/.github/actions/mbx
       - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo fmt --check
@@ -175,12 +175,12 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       - if: matrix.os == 'self-hosted'
-        uses: ./.github/actions/mbx
+        uses: $/.github/actions/mbx
       - if: matrix.os != 'self-hosted'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # cargo-llvm-cov tag, pinned 2026-10-01
+      - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: cargo-nextest
       # Every failing test, not just the first binary's (the `ci` profile
@@ -234,7 +234,7 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: nightly
           # Branch instrumentation and doctest coverage require nightly.
@@ -243,13 +243,13 @@ jobs:
       # mbx's cache server is on the self-hosted network; GitHub's
       # runners (LINUX_RUNNER=ubuntu-latest) use rust-cache instead.
       - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
-        uses: ./.github/actions/mbx
+        uses: $/.github/actions/mbx
       - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Downloads a prebuilt binary instead of `cargo install` (minutes → seconds).
       # install-action picks the tool from the ref (`@cargo-llvm-cov`) or, as
       # here with the ref pinned to a commit SHA, from the `tool` input.
-      - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # cargo-llvm-cov tag, pinned 2026-10-01
+      - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: cargo-llvm-cov
 
@@ -275,7 +275,7 @@ jobs:
       # Codecov refuses a fork's own push to a protected branch without it.
       - name: Upload to Codecov
         if: ${{ !cancelled() && github.repository == 'jandira-tech/jubarte' && hashFiles('lcov.info') != '' }}
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: lcov.info
           # Public repo, so uploads work tokenless — but tokenless is rate-limited
@@ -313,16 +313,16 @@ jobs:
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
       # master branch: the toolchain comes from the input below, not the ref.
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: "1.94"
       # mbx's cache server is on the self-hosted network; GitHub's
       # runners (LINUX_RUNNER=ubuntu-latest) use rust-cache instead.
       - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') == 'self-hosted'
-        uses: ./.github/actions/mbx
+        uses: $/.github/actions/mbx
       - if: (github.event.pull_request.head.repo.fork && 'ubuntu-latest' || vars.LINUX_RUNNER || 'self-hosted') != 'self-hosted'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # cargo-llvm-cov tag, pinned 2026-10-01
+      - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: cargo-nextest
       # The whole suite, not `cargo check`: README.md promises MSRV *testing*,
@@ -369,7 +369,7 @@ jobs:
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
       # master branch: the toolchain comes from the input below, not the ref.
-      - uses: dtolnay/rust-toolchain@7e38f4b43b4db5c8dd498af069a4f6196df1d067 # master branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: nightly
       # Not mbx: under it the sanitizer build of jubarte-fuzz stalled past
@@ -447,7 +447,7 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       # Blacksmith runners cannot reach the self-hosted mbx cache server.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Every crate packaged and verified from its tarball (plan T6.1), in a
@@ -477,7 +477,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       - uses: obi1kenobi/cargo-semver-checks-action@ca1782ea2c032f531b2c3fc696c447fa4962536d # v2.10
 
   python:
@@ -502,7 +502,7 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       # Blacksmith runners cannot reach the self-hosted mbx cache server.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
@@ -592,7 +592,7 @@ jobs:
       - run: python3 scripts/test_publish_sh.py
       # test_publish_crates.py asks `cargo metadata` for the workspace's
       # crates; install the toolchain rather than rely on the runner's.
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       - run: python3 scripts/test_publish_crates.py
       - run: python3 scripts/test_glibc_floor.py
       - run: python3 scripts/test_gen_docs.py
@@ -745,10 +745,10 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           targets: wasm32-unknown-unknown
-      - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # pinned 2026-10-01
+      - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: wasm-pack@0.15.0
           fallback: none
@@ -764,7 +764,7 @@ jobs:
       # The font pack's programs are a build output: build-npm.sh makes
       # them with uv before it packs them. The venv on PATH runs the pack's
       # tests once the programs exist (below).
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: "3.12"
           activate-environment: true
@@ -839,7 +839,7 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       # Blacksmith runners cannot reach the self-hosted mbx cache server.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo test --all-features --test md_fixed_point

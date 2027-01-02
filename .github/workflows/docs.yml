@@ -114,10 +114,10 @@ jobs:
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
       # The npm build is not tracked: the generator builds the Node target
       # (jubarte-wasm/build-npm.sh --only node) to read its help and typings.
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           targets: wasm32-unknown-unknown
-      - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # pinned 2026-10-01
+      - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: wasm-pack@0.15.0
           fallback: none
@@ -202,7 +202,7 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       # Blacksmith runners cannot reach the self-hosted mbx cache server.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: one test per adoption-page row, and the .doc reader
@@ -231,7 +231,7 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
       # Blacksmith runners cannot reach the self-hosted mbx cache server.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

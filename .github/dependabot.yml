@@ -31,6 +31,8 @@ updates:
         versions: [">= 0.3.108"]
       - dependency-name: "wasm-bindgen"
         versions: [">= 0.2.131"]
+    cooldown:
+      default-days: 7
   - package-ecosystem: "cargo"
     directories:
       - "/jubarte-python"
@@ -52,23 +54,33 @@ updates:
         versions: [">= 0.3.108"]
       - dependency-name: "wasm-bindgen"
         versions: [">= 0.2.131"]
+    cooldown:
+      default-days: 7
   # Actions are pinned to commit SHAs with the release tag in a trailing
   # comment (`uses: owner/repo@<sha> # vX.Y.Z`); Dependabot updates both.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
   # The npm CLI's dependencies and the Python bindings' development tools.
   - package-ecosystem: "npm"
     directory: "/jubarte-wasm/cli"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
   - package-ecosystem: "uv"
     directory: "/jubarte-python"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
   # The bench test corpus (tests/corpus/bench).
   - package-ecosystem: "gitsubmodule"
     directory: "/"
     schedule:
       interval: "weekly"
+    cooldown:
+      default-days: 7
