@@ -33,7 +33,9 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
       - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: cargo-deny@0.20.2
