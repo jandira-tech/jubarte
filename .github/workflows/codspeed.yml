@@ -59,17 +59,19 @@ jobs:
       - name: fetch the test documents kept outside git
         shell: bash
         run: python3 scripts/fetch_fixtures.py || python scripts/fetch_fixtures.py
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: codspeed-${{ env.MODE }}
-      - uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # pinned 2026-10-01
+      - uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: cargo-codspeed
       - name: build the benches
         run: cargo codspeed build -m "$MODE"
       - name: run the benches
-        uses: CodSpeedHQ/action@3035313c2eadbc2a714709ef24bffd2f82b9c469 # v5.8.2
+        uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
           mode: ${{ env.MODE }}
           run: cargo codspeed run

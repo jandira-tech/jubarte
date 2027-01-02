@@ -124,8 +124,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
       # No build cache: a shipped binary is built from a clean state, so a
       # poisoned cache entry cannot reach a release (zizmor cache-poisoning).
@@ -267,8 +268,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable, pinned 2026-10-01
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
+          toolchain: stable
           targets: ${{ matrix.target }}
       # No package-manager cache: this job packs shipped MCPBs from a clean
       # state (zizmor cache-poisoning).
@@ -826,10 +828,14 @@ jobs:
       # scripts/release.sh --local-publish-crates (crates.io only; npm and
       # PyPI stay on this workflow), or --local-publish for all three.
       - if: steps.pending.outputs.new != '0'
+        env:
+          NEW_CRATES: ${{ steps.pending.outputs.new }}
         run: |
-          echo "::warning::${{ steps.pending.outputs.new }} crate(s) have never been published to crates.io; trusted publishing cannot create a crate. Publish $VER with scripts/release.sh $VER … --local-publish-crates, then register this workflow as each new crate's trusted publisher."
+          echo "::warning::${NEW_CRATES} crate(s) have never been published to crates.io; trusted publishing cannot create a crate. Publish $VER with scripts/release.sh $VER … --local-publish-crates, then register this workflow as each new crate's trusted publisher."
       - if: steps.pending.outputs.pending != '0' && steps.pending.outputs.new == '0'
-        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
+        with:
+          toolchain: stable
       - if: steps.pending.outputs.pending != '0' && steps.pending.outputs.new == '0'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
         id: auth
@@ -947,11 +953,12 @@ jobs:
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.built.outputs.skip != 'true'
-        uses: dtolnay/rust-toolchain@89b12181fb390509a0842a86cc55eeb8eb928c1d # stable branch, pinned 2026-10-01
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # stable
         with:
+          toolchain: stable
           targets: wasm32-unknown-unknown
       - if: steps.built.outputs.skip != 'true'
-        uses: taiki-e/install-action@72f835688cb6c15903b796f704b01e652a2b8835 # pinned 2026-10-01
+        uses: taiki-e/install-action@81b89d44df846439960c6ad4e5581e1a72ab5ba7 # v2.91.16
         with:
           tool: wasm-pack@0.15.0
           fallback: none
@@ -998,27 +1005,37 @@ jobs:
             fi
           done
       # A prerelease must not move the `latest` tag (npm refuses one without
-      # --tag). The CLI depends on jubarte-wasm@^VER, so it goes second.
+      # --tag). Staging does not make the version public: a maintainer approves
+      # each staged package, wasm before the CLI, at
+      # https://www.npmjs.com/settings/~/staged-packages
       - if: steps.live.outputs.wasm != 'true'
         working-directory: jubarte-wasm/npm
         run: |
           set -euo pipefail
           tag=(); case "$VER" in *-*) tag=(--tag next) ;; esac
-          npm publish "${tag[@]}" || {
-            echo "::error::npm refused jubarte-wasm $VER. Under trusted publishing an E404 on PUT means npm's trusted publisher for jubarte-wasm does not allow npm publish (one made after 2026-09-03 allows only npm stage publish unless allow-publish is set), or it expired (a new one lapses unless its first publish lands within two days). The owner runs: npm trust github jubarte-wasm --file release.yml --repo jandira-tech/jubarte --env release --allow-publish -y; then rerun this job."
+          npm stage publish "${tag[@]}" || {
+            echo "::error::npm refused to stage jubarte-wasm $VER. The trusted publisher must allow stage publish for release.yml in environment release."
             exit 1
           }
       - if: steps.live.outputs.cli != 'true'
         working-directory: jubarte-wasm/cli
         run: |
           set -euo pipefail
-          # npm's view lags a fresh upload; the CLI's install needs it.
-          for _ in $(seq 1 12); do
-            [ "$(npm view "jubarte-wasm@$VER" version 2>/dev/null)" = "$VER" ] && break
-            sleep 10
-          done
           tag=(); case "$VER" in *-*) tag=(--tag next) ;; esac
-          npm publish "${tag[@]}" || {
-            echo "::error::npm refused jubarte-redlines $VER. Under trusted publishing an E404 on PUT means npm's trusted publisher for jubarte-redlines does not allow npm publish (one made after 2026-09-03 allows only npm stage publish unless allow-publish is set), or it expired (a new one lapses unless its first publish lands within two days). The owner runs: npm trust github jubarte-redlines --file release.yml --repo jandira-tech/jubarte --env release --allow-publish -y; then rerun this job."
+          npm stage publish "${tag[@]}" || {
+            echo "::error::npm refused to stage jubarte-redlines $VER. The trusted publisher must allow stage publish for release.yml in environment release."
+            exit 1
+          }
+      - name: stage jubarte-fonts when this version is not already public
+        working-directory: jubarte-wasm/jubarte-fonts
+        run: |
+          set -euo pipefail
+          fonts_ver="$(node -p "require('./package.json').version")"
+          if [ "$(npm view "jubarte-fonts@$fonts_ver" version 2>/dev/null)" = "$fonts_ver" ]; then
+            echo "jubarte-fonts $fonts_ver is already on npm: skipped"
+            exit 0
+          fi
+          npm stage publish || {
+            echo "::error::npm refused to stage jubarte-fonts $fonts_ver. The trusted publisher must allow stage publish for release.yml in environment release."
             exit 1
           }
